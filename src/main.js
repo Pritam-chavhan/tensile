@@ -5,7 +5,7 @@ import { Renderer } from './render/renderer.js';
 import { AirString, PluckDetector, guitarLayout } from './strings.js';
 import { HandTracker } from './tracking/handTracker.js';
 import { PinchDetector, countFingers, Stable, TIPS } from './tracking/gestures.js';
-import { dist, mid, normal } from './geometry.js';
+import { dist, mid, normal, pointToSegment } from './geometry.js';
 import {
   SCALES, SCALE_ORDER, pitchForLength, colorForMidi, chordMidis, midiToFreq,
   CHORDS, FINGER_CHORDS, STANDARD_TUNING, noteName,
@@ -39,6 +39,7 @@ const state = {
 const pinchers = new Map();
 const tips = new Map(); // pointer key -> { p, t }
 const grabs = new Map(); // hand id -> { string, end }
+const bends = new Map(); // hand id -> { string } while a string is pulled sideways
 let creating = null; // { since, a, b, midi, freq, lastMidi }
 const chordStable = new Stable(130, 'G');
 const recorder = new Recorder(canvas, null);
@@ -209,7 +210,7 @@ function processHands(hands, now) {
     h.pinchStarted = h.pinch.pinching && !was;
     h.pinchEnded = !h.pinch.pinching && was;
   }
-  for (const id of pinchers.keys()) if (!hands.some((h) => h.id === id)) { pinchers.delete(id); grabs.delete(id); }
+  for (const id of pinchers.keys()) if (!hands.some((h) => h.id === id)) { pinchers.delete(id); grabs.delete(id); endBend(id); }
 
   if (state.mode === 'free') freeGestures(hands, now);
   else guitarGestures(hands, now);
@@ -220,7 +221,7 @@ function processHands(hands, now) {
     if (state.mode === 'guitar' && h.role === 'chord') continue;
     for (const t of TIPS) {
       if (h.pinch.pinching && (t === 4 || t === 8)) continue;
-      if (grabs.has(h.id)) continue;
+      if (grabs.has(h.id) || bends.has(h.id)) continue;
       const key = `${h.id}:${t}`;
       const p = h.landmarks[t];
       const prev = tips.get(key);
@@ -234,7 +235,7 @@ function processHands(hands, now) {
     const hid = key.split(':')[0];
     if (key.includes(':') && !hands.some((h) => h.id === hid)) tips.delete(key);
   }
-  if (creating) return; // no accidental plucks while pulling a new string
+  if (creating?.source === 'hands') return; // no accidental plucks while pulling a new string
   const diag = Math.hypot(state.w, state.h);
   handleHits(plucks.detect(pointers, activeStrings(), now, diag));
 }
@@ -250,6 +251,56 @@ function nearestEnd(p, radius) {
   return best;
 }
 
+function nearestBody(p, radius) {
+  let best = null;
+  for (const s of activeStrings()) {
+    const r = pointToSegment(p, s.a, s.b);
+    if (r.d < radius && r.u > 0.12 && r.u < 0.88 && (!best || r.d < best.d)) best = { s, d: r.d, u: r.u };
+  }
+  return best;
+}
+
+/**
+ * Pinch a string in the middle and pull it sideways: it sounds, and the pitch
+ * rises as you stretch it, like bending a guitar string. Stretching raises
+ * the tension and f grows with √T (Mersenne again); we cap it at a fourth.
+ */
+function startBend(id, s, p) {
+  bends.set(id, { string: s });
+  s.bend = { ...p };
+  s.bendFactor = 1;
+  play(s, pointToSegment(p, s.a, s.b).u, 0.62);
+}
+
+function bendFactor(s) {
+  if (!s.bend) return 1;
+  const L0 = dist(s.a, s.b);
+  const L1 = dist(s.a, s.bend) + dist(s.bend, s.b);
+  return Math.min(1.335, Math.sqrt(1 + 9 * Math.max(0, L1 / L0 - 1)));
+}
+
+function updateBend(id, p) {
+  const b = bends.get(id);
+  if (!b) return;
+  const s = b.string;
+  s.bend = { ...p };
+  const f = bendFactor(s);
+  if (Math.abs(1200 * Math.log2(f / s.bendFactor)) > 0.5) {
+    s.bendFactor = f;
+    audio.tune(s.id, s.freq * f);
+  }
+}
+
+function endBend(id) {
+  const b = bends.get(id);
+  if (!b) return;
+  const s = b.string;
+  bends.delete(id);
+  s.bend = null;
+  s.bendFactor = 1;
+  audio.tune(s.id, s.freq); // the string springs back to pitch
+}
+
 function trashZone() {
   const { x, y, w, h } = state.stage;
   return { x: x + w - 70, y: y + h - 150, r: 42 };
@@ -261,6 +312,14 @@ function freeGestures(hands, now) {
     if (h.pinchStarted && !creating) {
       const hit = nearestEnd(h.pinch.point, 40);
       if (hit) grabs.set(h.id, { string: hit.s, end: hit.end });
+      else {
+        const body = nearestBody(h.pinch.point, 28);
+        if (body) startBend(h.id, body.s, h.pinch.point);
+      }
+    }
+    if (bends.has(h.id)) {
+      if (h.pinch.pinching) updateBend(h.id, h.pinch.point);
+      else endBend(h.id);
     }
     const g = grabs.get(h.id);
     if (g) {
@@ -276,20 +335,20 @@ function freeGestures(hands, now) {
   }
 
   // both hands pinching (and neither holding an end) -> pull a new string
-  const free = hands.filter((h) => h.pinch.pinching && !grabs.has(h.id));
+  const free = hands.filter((h) => h.pinch.pinching && !grabs.has(h.id) && !bends.has(h.id));
   if (free.length >= 2) {
     const [l, r] = free;
     const a = { ...l.pinch.point }, b = { ...r.pinch.point };
     const len = dist(a, b);
     const p = pitchFor(len);
-    if (!creating) creating = { since: now, lastMidi: null };
+    if (!creating || creating.source !== 'hands') creating = { since: now, lastMidi: null, source: 'hands' };
     Object.assign(creating, { a, b, ...p });
     if (now - creating.since > 90 && creating.lastMidi !== Math.round(p.midi)) {
       // a soft tick at each new note while you stretch it
       creating.lastMidi = Math.round(p.midi);
       audio.pluck('preview', p.freq, { velocity: 0.12, position: 0.3, pan: ((mid(a, b).x / state.w) * 2 - 1) * 0.6 });
     }
-  } else if (creating) {
+  } else if (creating?.source === 'hands') {
     if (now - creating.since > 90 && dist(creating.a, creating.b) >= lengthRange()[0]) {
       addString(creating.a, creating.b);
       audio.damp('preview', 40);
@@ -302,6 +361,8 @@ function guitarGestures(hands, now) {
   let chordHand = null;
   if (hands.length >= 2) chordHand = hands[0];
   else if (hands.length === 1 && hands[0].wrist.x < state.stage.x + state.stage.w * 0.3) chordHand = hands[0];
+  // (no camera bends here: people often air-strum holding an imaginary pick,
+  // which looks exactly like a pinch)
   for (const h of hands) h.role = h === chordHand ? 'chord' : 'strum';
   if (chordHand) {
     const n = countFingers(chordHand.landmarks);
@@ -322,7 +383,9 @@ canvas.addEventListener('pointerdown', (e) => {
   const st = { start: p, p, t: performance.now(), mode: 'pending', type: e.pointerType };
   if (state.mode === 'free') {
     const hit = nearestEnd(p, e.pointerType === 'mouse' ? 18 : 30);
+    const body = hit ? null : nearestBody(p, e.pointerType === 'mouse' ? 10 : 22);
     if (hit) { st.mode = 'grab'; st.grab = hit; }
+    else if (body) { st.mode = 'bend'; startBend(`ptr${e.pointerId}`, body.s, p); }
     else if (e.pointerType === 'mouse') st.mode = 'create';
     else st.holdTimer = setTimeout(() => { if (st.mode === 'pending') st.mode = 'create'; }, 230);
   } else {
@@ -348,7 +411,7 @@ canvas.addEventListener('pointermove', (e) => {
   else if (st.mode === 'create') {
     const len = dist(st.start, p);
     const pitch = pitchFor(len);
-    if (!creating) creating = { since: now, lastMidi: null };
+    if (!creating) creating = { since: now, lastMidi: null, source: 'pointer' };
     Object.assign(creating, { a: st.start, b: p, ...pitch });
     if (len > lengthRange()[0] && creating.lastMidi !== Math.round(pitch.midi)) {
       creating.lastMidi = Math.round(pitch.midi);
@@ -357,6 +420,8 @@ canvas.addEventListener('pointermove', (e) => {
   } else if (st.mode === 'grab') {
     st.grab.s[st.grab.end] = { ...p };
     retune(st.grab.s);
+  } else if (st.mode === 'bend') {
+    updateBend(`ptr${e.pointerId}`, p);
   }
 });
 
@@ -372,6 +437,7 @@ function endPointer(e) {
     const t = trashZone();
     if (dist(st.grab.s[st.grab.end], t) < t.r) removeString(st.grab.s);
   }
+  if (st.mode === 'bend') endBend(`ptr${e.pointerId}`);
   pointerState.delete(e.pointerId);
   tips.delete(`ptr${e.pointerId}`);
 }
