@@ -39,11 +39,11 @@ export const TEENTAAL_MARKS = { 0: 'X', 4: '2', 8: '0', 12: '3' };
 export function tablaLayout(stage) {
   const { x, y, w, h } = stage;
   const portrait = h > w;
-  const base = Math.min(w * (portrait ? 0.42 : 0.2), h * 0.36);
-  const cy = y + h * (portrait ? 0.68 : 0.66);
+  const base = Math.min(w * (portrait ? 0.3 : 0.145), h * 0.25);
+  const cy = y + h * (portrait ? 0.64 : 0.6);
   return {
-    bayan: { name: 'bayan', x: x + w * (portrait ? 0.3 : 0.36), y: cy + base * 0.06, rx: base * 1.02, ry: base * 0.44, depth: base * 0.9 },
-    dayan: { name: 'dayan', x: x + w * (portrait ? 0.72 : 0.64), y: cy - base * 0.04, rx: base * 0.74, ry: base * 0.32, depth: base * 1.15 },
+    bayan: { name: 'bayan', x: x + w * (portrait ? 0.29 : 0.355), y: cy + base * 0.08, rx: base * 1.02, ry: base * 0.42, depth: base * 0.85 },
+    dayan: { name: 'dayan', x: x + w * (portrait ? 0.73 : 0.645), y: cy - base * 0.04, rx: base * 0.76, ry: base * 0.31, depth: base * 1.1 },
   };
 }
 
@@ -89,7 +89,8 @@ export class StrikeDetector {
   }
 
   /**
-   * @param {Array<{key, group, prev, curr, dt}>} pointers
+   * @param {Array<{key, group, prev, curr, dt, flat?}>} pointers
+   *   `flat` marks fingertips of a hand held open and flat (4+ fingers up)
    * @param {{bayan, dayan}} drums
    */
   detect(pointers, drums, now, diag) {
@@ -107,7 +108,7 @@ export class StrikeDetector {
         const k = `${p.key}|${drum.name}`;
         if (now - (this.last.get(k) ?? -Infinity) < this.cooldownMs) continue;
         this.last.set(k, now);
-        raw.push({ drum: drum.name, group: p.group ?? p.key, r: hitNow.r, p: p.curr, velocity: Math.min(1, Math.max(0.15, (vy - this.minSpeed) / 2.2 + 0.25)) });
+        raw.push({ drum: drum.name, group: p.group ?? p.key, flat: !!p.flat, r: hitNow.r, p: p.curr, velocity: Math.min(1, Math.max(0.15, (vy - this.minSpeed) / 2.2 + 0.25)) });
       }
     }
     // one hand hitting one drum with several fingers at once is a flat-hand stroke
@@ -118,7 +119,8 @@ export class StrikeDetector {
       (byHandDrum.get(k) ?? byHandDrum.set(k, []).get(k)).push(s);
     }
     for (const list of byHandDrum.values()) {
-      const closed = list.length >= 3;
+      // several fingertips landing together from an open, flat hand
+      const closed = list.length >= 3 || (list.length >= 2 && list.some((x) => x.flat));
       const first = list.reduce((a, b) => (b.velocity > a.velocity ? b : a));
       const r = list.reduce((a, b) => a + b.r, 0) / list.length;
       out.push({ ...first, r, closed, bol: bolFor(first.drum, r, closed) });
