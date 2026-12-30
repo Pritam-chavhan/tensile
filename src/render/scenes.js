@@ -15,6 +15,7 @@ const SANS = '"Space Grotesk", "Inter", system-ui, sans-serif';
 export const SCENE_LIST = [
   { id: 'natural', label: 'Camera', deva: '' },
   { id: 'chaupal', label: 'Village chaupal', deva: 'गाँव की चौपाल' },
+  { id: 'paan', label: 'Paan shop', deva: 'पान की दुकान' },
   { id: 'studio', label: 'Neon studio', deva: '' },
 ];
 
@@ -383,6 +384,182 @@ const SCENES = {
         glow(c, x, y, h * 0.012, [200, 255, 120], 0.5 * a);
       }
       c.restore();
+    },
+  },
+
+  // A paan shop on a street corner at night.
+  paan: {
+    light: [255, 214, 160],
+    tint: [255, 196, 140],
+    ambient: 0.5,
+    style: { pagdi: 0.08, topi: 0.2, cap: 0.18, woman: 0.22, elder: 0.2, kid: 0.05, props: { chai: 0.3, phone: 0.15 } },
+    seats: [
+      { x: 0.33, y: 0.8, s: 0.19, pose: 'stand', woman: false, prop: 'chai' },
+      { x: 0.44, y: 0.83, s: 0.2, pose: 'stand' },
+      { x: 0.58, y: 0.82, s: 0.2, pose: 'stand', woman: false },
+      { x: 0.8, y: 0.71, s: 0.19, pose: 'bench', woman: false, head: 'cap', prop: 'phone' },
+      { x: 0.92, y: 0.8, s: 0.2, pose: 'stand', woman: true },
+      { kind: 'dog', x: 0.66, y: 0.94, s: 0.15, layer: 'back', flip: true },
+      { x: 0.06, y: 1.06, s: 0.5, sw: 1.8, pose: 'ground', layer: 'front', view: 'back', head: 'topi' },
+      { x: 0.2, y: 1.1, s: 0.46, sw: 1.8, pose: 'ground', layer: 'front', view: 'back', prop: 'chai' },
+      { x: 0.81, y: 1.1, s: 0.46, sw: 1.8, pose: 'ground', layer: 'front', view: 'back', woman: true, prop: 'phone' },
+      { x: 0.95, y: 1.06, s: 0.5, sw: 1.8, pose: 'ground', layer: 'front', view: 'back', head: 'cap' },
+    ],
+    build(c, w, h, r) {
+      c.fillStyle = vgrad(c, 0, h, [[0, '#07080f'], [0.6, '#141220'], [1, '#100c10']]);
+      c.fillRect(0, 0, w, h);
+      // buildings across the road, windows lit
+      for (let x = -w * 0.02; x < w; ) {
+        const bw = w * (0.08 + r() * 0.1);
+        const top = h * (0.04 + r() * 0.16);
+        c.fillStyle = r() < 0.5 ? '#141522' : '#181421';
+        c.fillRect(x, top, bw, h * 0.66 - top);
+        windows(c, x + 4, top + 6, bw - 8, h * 0.6 - top, r, 0.42);
+        x += bw + w * 0.005;
+      }
+      // tangled overhead wires and a pole
+      c.strokeStyle = 'rgba(8,8,10,0.9)';
+      for (let i = 0; i < 9; i++) {
+        c.lineWidth = 1 + r() * 1.5;
+        const y0 = h * (0.03 + r() * 0.12);
+        strokePts(c, wire({ x: -10, y: y0 }, { x: w + 10, y: y0 + (r() - 0.5) * h * 0.08 }, h * (0.03 + r() * 0.07), 24));
+      }
+      // pavement and road
+      c.fillStyle = '#1b1719';
+      c.fillRect(0, h * 0.66, w, h * 0.34);
+      c.fillStyle = '#2a2427';
+      c.fillRect(0, h * 0.66, w, h * 0.02);
+      // the kiosk (gumti)
+      const kx = w * 0.05, kw = w * 0.36;
+      c.fillStyle = '#1e4d47';
+      c.fillRect(kx, h * 0.22, kw, h * 0.64);
+      // inside: shelves, jars, packets lit by the tube light
+      c.fillStyle = '#cdbb93';
+      c.fillRect(kx + kw * 0.04, h * 0.3, kw * 0.92, h * 0.3);
+      c.fillStyle = 'rgba(80,60,40,0.55)';
+      for (const y of [0.39, 0.48]) c.fillRect(kx + kw * 0.04, h * y, kw * 0.92, h * 0.008);
+      const jar = ['#d94a2f', '#e5b42b', '#2f9a62', '#e37bb5', '#f0efe6', '#5b6ad0'];
+      for (let row = 0; row < 3; row++) {
+        for (let i = 0; i < 9; i++) {
+          if (r() < 0.25) continue;
+          const jx = kx + kw * (0.08 + i * 0.1), jy = h * (0.385 - 0.002 + row * 0.09);
+          c.fillStyle = 'rgba(230,240,240,0.35)';
+          c.fillRect(jx, jy - h * 0.05, kw * 0.07, h * 0.05);
+          c.fillStyle = jar[(i + row * 2) % jar.length];
+          c.fillRect(jx + 2, jy - h * 0.03, kw * 0.07 - 4, h * 0.028);
+        }
+      }
+      // counter painted yellow with a big red पान and a betel leaf
+      c.fillStyle = '#e2b52c';
+      c.fillRect(kx, h * 0.6, kw, h * 0.2);
+      c.fillStyle = 'rgba(120,60,10,0.25)';
+      c.fillRect(kx, h * 0.6, kw, h * 0.012);
+      const leafAt = (x, y, s) => {
+        c.fillStyle = '#2f8a3c';
+        c.beginPath();
+        c.moveTo(x, y + s);
+        c.bezierCurveTo(x - s * 1.2, y + s * 0.1, x - s * 0.7, y - s * 0.8, x, y - s * 0.35);
+        c.bezierCurveTo(x + s * 0.7, y - s * 0.8, x + s * 1.2, y + s * 0.1, x, y + s);
+        c.fill();
+        c.strokeStyle = '#1f6a2a';
+        c.lineWidth = 1.2;
+        c.beginPath();
+        c.moveTo(x, y + s);
+        c.lineTo(x, y - s * 0.3);
+        c.stroke();
+      };
+      leafAt(kx + kw * 0.2, h * 0.7, h * 0.045);
+      text(c, 'पान', kx + kw * 0.58, h * 0.705, h * 0.085, '#c0221b', { weight: 700 });
+      // paan leaves stacked on the counter, a brass lota
+      for (let i = 0; i < 5; i++) leafAt(kx + kw * (0.62 + i * 0.03), h * (0.585 - i * 0.003), h * 0.016);
+      c.fillStyle = '#b8862e';
+      c.beginPath();
+      c.ellipse(kx + kw * 0.2, h * 0.58, h * 0.02, h * 0.022, 0, 0, TAU);
+      c.fill();
+      // signboard
+      c.fillStyle = '#a8231c';
+      c.fillRect(kx - w * 0.01, h * 0.12, kw + w * 0.02, h * 0.1);
+      c.strokeStyle = '#f2d27a';
+      c.lineWidth = 2;
+      c.strokeRect(kx - w * 0.005, h * 0.128, kw + w * 0.01, h * 0.084);
+      text(c, 'बनारसी पान भंडार', kx + kw / 2, h * 0.17, Math.min(h * 0.055, kw * 0.11), '#fff3d6', { weight: 700 });
+      c.fillStyle = '#123a5c';
+      c.fillRect(kx + kw * 0.18, h * 0.225, kw * 0.64, h * 0.035);
+      text(c, 'ठंडा यहाँ मिलता है', kx + kw / 2, h * 0.243, h * 0.022, '#ffffff', { weight: 600 });
+      // the wall on the right with old posters
+      c.fillStyle = '#2b2326';
+      c.fillRect(w * 0.62, h * 0.3, w * 0.4, h * 0.36);
+      const poster = ['#8c2f3a', '#2f5d8c', '#c78a2a', '#3d7a4a', '#7a3a8c'];
+      for (let i = 0; i < 7; i++) {
+        c.fillStyle = poster[i % poster.length];
+        c.globalAlpha = 0.6;
+        const px = w * (0.64 + r() * 0.3), py = h * (0.33 + r() * 0.2);
+        c.fillRect(px, py, w * 0.05, h * 0.08);
+        c.globalAlpha = 1;
+      }
+      // the scooter
+      c.fillStyle = '#121116';
+      const sx = w * 0.74, sy = h * 0.8;
+      c.beginPath();
+      c.arc(sx, sy, h * 0.035, 0, TAU);
+      c.arc(sx + w * 0.11, sy, h * 0.035, 0, TAU);
+      c.fill();
+      c.fillStyle = '#3b6f8a';
+      c.beginPath();
+      c.moveTo(sx - w * 0.02, sy - h * 0.03);
+      c.quadraticCurveTo(sx + w * 0.03, sy - h * 0.1, sx + w * 0.08, sy - h * 0.07);
+      c.lineTo(sx + w * 0.12, sy - h * 0.16);
+      c.lineTo(sx + w * 0.135, sy - h * 0.15);
+      c.lineTo(sx + w * 0.13, sy - h * 0.02);
+      c.closePath();
+      c.fill();
+      c.fillStyle = '#1a1a1e';
+      c.fillRect(sx - w * 0.01, sy - h * 0.1, w * 0.07, h * 0.02);
+      // streetlight pole
+      c.fillStyle = '#18161a';
+      c.fillRect(w * 0.965, h * 0.12, w * 0.008, h * 0.6);
+      c.fillRect(w * 0.9, h * 0.12, w * 0.07, h * 0.01);
+    },
+    animate(c, w, h, t, level, st) {
+      const kx = w * 0.05, kw = w * 0.36;
+      // the tube light, with its famous flicker
+      st.tube ??= 1;
+      st.tube = Math.random() < 0.004 ? 0.2 : Math.min(1, st.tube + 0.08);
+      const tb = st.tube * (0.9 + level * 0.5);
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      glow(c, kx + kw / 2, h * 0.31, kw * 0.75, [210, 255, 235], 0.22 * tb);
+      c.fillStyle = rgba([240, 255, 250], 0.9 * Math.min(1, tb));
+      c.fillRect(kx + kw * 0.15, h * 0.295, kw * 0.7, h * 0.012);
+      // a bare bulb
+      glow(c, kx + kw * 0.85, h * 0.36, h * 0.12, [255, 200, 120], 0.4 + level * 0.3);
+      // sodium streetlight
+      glow(c, w * 0.91, h * 0.14, h * 0.4, [255, 150, 60], 0.18);
+      glow(c, w * 0.91, h * 0.14, h * 0.05, [255, 210, 150], 0.8);
+      // headlights sweep along the wall now and then
+      const cyc = (t % 11) / 11;
+      if (cyc < 0.25) glow(c, w * (0.5 + cyc * 3), h * 0.5, h * 0.3, [255, 245, 220], 0.12 * Math.sin((cyc / 0.25) * Math.PI));
+      c.restore();
+      // strips of sachets swaying from the top of the window
+      const cols = ['#e53935', '#fbc02d', '#c0c4cc', '#43a047', '#1e88e5', '#f57c00', '#8e24aa'];
+      const n = 11;
+      for (let i = 0; i < n; i++) {
+        const x0 = kx + kw * (0.06 + (i / (n - 1)) * 0.88);
+        const sway = Math.sin(t * 1.3 + i * 0.8) * 2 * (1 + level * 2);
+        const len = 6 + ((i * 5) % 4);
+        for (let j = 0; j < len; j++) {
+          const y = h * 0.31 + j * h * 0.022;
+          const x = x0 + sway * (j / len);
+          c.fillStyle = cols[(i + j) % cols.length];
+          c.beginPath();
+          c.moveTo(x, y);
+          c.lineTo(x + kw * 0.022, y + h * 0.01);
+          c.lineTo(x, y + h * 0.02);
+          c.lineTo(x - kw * 0.022, y + h * 0.01);
+          c.closePath();
+          c.fill();
+        }
+      }
     },
   },
 
