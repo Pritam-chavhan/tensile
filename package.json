@@ -1,0 +1,14 @@
+{
+  "name": "tensile",
+  "version": "0.1.0",
+  "description": "Pull strings out of thin air and play them with your fingers. Webcam hand tracking + physically modelled strings in the browser.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "test": "node --test tests/"
+  },
+  "author": "Pritam Chavhan",
+  "license": "MIT",
+  "engines": { "node": ">=18" }
+}
