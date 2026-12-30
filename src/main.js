@@ -356,7 +356,12 @@ function processHands(hands, now) {
       const prev = tips.get(key);
       if (prev && !(ext && !ext[ti])) pointers.push({ key, group: h.id, flat, prev: prev.p, curr: p, dt: (now - prev.t) / 1000 });
       tips.set(key, { p: { x: p.x, y: p.y }, t: now });
-      renderer.trail(key, p, now, h.colorIndex ? [120, 210, 255] : [255, 190, 110]);
+      const tc = h.colorIndex ? [120, 210, 255] : [255, 190, 110];
+      renderer.trail(key, p, now, tc);
+      if (prev && t !== 4) {
+        const sp = dist(prev.p, p) / Math.max(1e-3, (now - prev.t) / 1000) / Math.hypot(state.w, state.h);
+        if (sp > 0.8) renderer.sparkle(p.x, p.y, tc, sp);
+      }
     }
   }
   // forget fingertips of hands that have left the picture
