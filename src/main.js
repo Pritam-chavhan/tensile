@@ -672,8 +672,12 @@ function updateHud(now) {
     const s = Math.floor(recorder.elapsed());
     $('recLabel').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   }
-  $('hint').textContent = hintText();
+  // a hint shows for a while, then gets out of the way of the picture
+  const h = hintText();
+  if (h !== hintShown.text) { hintShown.text = h; hintShown.since = now; }
+  $('hint').textContent = now - hintShown.since < 9000 ? h : '';
 }
+const hintShown = { text: '', since: 0 };
 
 function hintText() {
   if (!state.input) return '';
