@@ -17,6 +17,7 @@ export const SCENE_LIST = [
   { id: 'chaupal', label: 'Village chaupal', deva: 'गाँव की चौपाल' },
   { id: 'paan', label: 'Paan shop', deva: 'पान की दुकान' },
   { id: 'dhaba', label: 'Highway dhaba', deva: 'हाईवे ढाबा' },
+  { id: 'bar', label: 'Local bar', deva: 'बार' },
   { id: 'studio', label: 'Neon studio', deva: '' },
 ];
 
@@ -756,6 +757,169 @@ const SCENES = {
         c.arc(x, y, h * (0.02 + k * 0.06), 0, TAU);
         c.fill();
       }
+    },
+  },
+
+  // A local bar, the kind with green walls and a fan.
+  bar: {
+    light: [255, 170, 150],
+    tint: [255, 160, 170],
+    ambient: 0.55,
+    style: { pagdi: 0.05, topi: 0.03, cap: 0.12, woman: 0.2, elder: 0.15, kid: 0, props: { glass: 0.55, phone: 0.15 } },
+    seats: [
+      { x: 0.11, y: 0.74, s: 0.19, pose: 'bench', woman: false, prop: 'glass' },
+      { x: 0.23, y: 0.74, s: 0.19, pose: 'bench', prop: 'glass' },
+      { x: 0.39, y: 0.7, s: 0.17, pose: 'stand', woman: false },
+      { x: 0.63, y: 0.7, s: 0.17, pose: 'stand', prop: 'phone' },
+      { x: 0.77, y: 0.74, s: 0.19, pose: 'bench', woman: false, prop: 'glass' },
+      { x: 0.89, y: 0.74, s: 0.19, pose: 'bench', woman: true },
+      { x: 0.06, y: 1.06, s: 0.5, sw: 1.8, pose: 'ground', layer: 'front', view: 'back', prop: 'glass', woman: false },
+      { x: 0.2, y: 1.1, s: 0.46, sw: 1.8, pose: 'ground', layer: 'front', view: 'back', woman: true },
+      { x: 0.81, y: 1.1, s: 0.46, sw: 1.8, pose: 'ground', layer: 'front', view: 'back', prop: 'glass', woman: false },
+      { x: 0.95, y: 1.06, s: 0.5, sw: 1.8, pose: 'ground', layer: 'front', view: 'back', head: 'cap', woman: false },
+    ],
+    build(c, w, h, r) {
+      c.fillStyle = vgrad(c, 0, h, [[0, '#0b2421'], [0.6, '#0e2e2a'], [1, '#071412']]);
+      c.fillRect(0, 0, w, h);
+      // wooden panelling below
+      c.fillStyle = '#3a2418';
+      c.fillRect(0, h * 0.62, w, h * 0.38);
+      c.strokeStyle = 'rgba(0,0,0,0.3)';
+      for (let x = 0; x < w; x += w * 0.06) {
+        c.beginPath();
+        c.moveTo(x, h * 0.62);
+        c.lineTo(x, h);
+        c.stroke();
+      }
+      // the backlit shelf of bottles
+      c.fillStyle = vgrad(c, h * 0.24, h * 0.54, [[0, '#f0b45a'], [1, '#a5621f']]);
+      c.fillRect(w * 0.16, h * 0.24, w * 0.68, h * 0.3);
+      const glass = ['#2e5a2a', '#6b3a12', '#d8d2c0', '#7a2a1a', '#1f3d5c', '#a07a2a'];
+      for (const sy of [0.34, 0.44, 0.535]) {
+        c.fillStyle = '#2a1a10';
+        c.fillRect(w * 0.16, h * sy, w * 0.68, h * 0.008);
+        for (let x = w * 0.17; x < w * 0.83; x += w * (0.018 + r() * 0.012)) {
+          const bh = h * (0.05 + r() * 0.035);
+          const bw = w * (0.009 + r() * 0.006);
+          c.fillStyle = glass[Math.floor(r() * glass.length)];
+          c.globalAlpha = 0.85;
+          c.fillRect(x, h * sy - bh, bw, bh);
+          c.fillRect(x + bw * 0.35, h * sy - bh - h * 0.018, bw * 0.3, h * 0.02);
+          c.globalAlpha = 1;
+        }
+      }
+      // the bar counter with a brass rail
+      c.fillStyle = '#24140c';
+      c.fillRect(w * 0.12, h * 0.55, w * 0.76, h * 0.1);
+      c.fillStyle = '#b08840';
+      c.fillRect(w * 0.12, h * 0.55, w * 0.76, h * 0.006);
+      // a wall clock and a framed picture
+      c.fillStyle = '#e8e2d0';
+      c.beginPath();
+      c.arc(w * 0.08, h * 0.32, h * 0.035, 0, TAU);
+      c.fill();
+      c.strokeStyle = '#222';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(w * 0.08, h * 0.32);
+      c.lineTo(w * 0.08, h * 0.295);
+      c.moveTo(w * 0.08, h * 0.32);
+      c.lineTo(w * 0.095, h * 0.325);
+      c.stroke();
+      c.fillStyle = '#5a3a1c';
+      c.fillRect(w * 0.88, h * 0.3, w * 0.09, h * 0.12);
+      c.fillStyle = '#2f5a6a';
+      c.fillRect(w * 0.888, h * 0.31, w * 0.074, h * 0.1);
+      c.fillStyle = '#3d6a3a';
+      c.beginPath();
+      c.moveTo(w * 0.888, h * 0.41);
+      c.lineTo(w * 0.92, h * 0.35);
+      c.lineTo(w * 0.962, h * 0.41);
+      c.fill();
+      // tables with glass tops, glasses and a plate of chakna
+      for (const tx of [0.17, 0.83]) {
+        c.fillStyle = '#5a5f66';
+        c.fillRect(w * tx - 2, h * 0.79, 4, h * 0.15);
+        c.fillStyle = 'rgba(170,200,200,0.45)';
+        c.beginPath();
+        c.ellipse(w * tx, h * 0.79, w * 0.1, h * 0.03, 0, 0, TAU);
+        c.fill();
+        c.fillStyle = 'rgba(230,180,80,0.8)';
+        c.fillRect(w * tx - w * 0.03, h * 0.765, w * 0.012, h * 0.025);
+        c.fillRect(w * tx + w * 0.02, h * 0.765, w * 0.012, h * 0.025);
+        c.fillStyle = '#d9d9d9';
+        c.beginPath();
+        c.ellipse(w * tx, h * 0.785, w * 0.02, h * 0.007, 0, 0, TAU);
+        c.fill();
+        c.fillStyle = '#c98a3a';
+        c.beginPath();
+        c.ellipse(w * tx, h * 0.782, w * 0.012, h * 0.004, 0, 0, TAU);
+        c.fill();
+      }
+      // a TV on a bracket
+      c.fillStyle = '#0c0c0e';
+      c.fillRect(w * 0.72, h * 0.06, w * 0.2, h * 0.14);
+      c.fillRect(w * 0.81, h * 0.0, w * 0.01, h * 0.06);
+    },
+    animate(c, w, h, t, level, st) {
+      // TV: a cricket match, the pitch and the players
+      const tx = w * 0.727, ty = h * 0.068, tw = w * 0.186, th = h * 0.124;
+      c.fillStyle = '#2e7d3a';
+      c.fillRect(tx, ty, tw, th);
+      c.fillStyle = '#c9b07a';
+      c.fillRect(tx + tw * 0.45, ty + th * 0.2, tw * 0.1, th * 0.6);
+      c.fillStyle = '#f5f5f5';
+      for (let i = 0; i < 5; i++) c.fillRect(tx + tw * ((0.2 + i * 0.17 + Math.sin(t * 0.7 + i) * 0.03) % 1), ty + th * (0.3 + (i % 3) * 0.2), 2, 3);
+      c.fillStyle = '#1a237e';
+      c.fillRect(tx, ty + th * 0.85, tw, th * 0.15);
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      glow(c, tx + tw / 2, ty + th / 2, tw * 0.9, [120, 200, 255], 0.12 + 0.04 * Math.sin(t * 13));
+      // the neon sign
+      st.neon ??= 1;
+      st.neon = Math.random() < 0.006 ? 0.15 : Math.min(1, st.neon + 0.1);
+      const n = st.neon * (0.85 + level * 0.6);
+      const nx = w * 0.06, ny = h * 0.14, ns = Math.min(h * 0.055, w * 0.03);
+      c.font = `700 ${ns}px ${SANS}`;
+      c.textAlign = 'left';
+      c.textBaseline = 'middle';
+      for (const [lw, a] of [[ns * 0.5, 0.12], [ns * 0.22, 0.3], [ns * 0.08, 0.9]]) {
+        c.strokeStyle = rgba([255, 60, 110], a * n);
+        c.lineWidth = lw;
+        c.strokeText('BAR & RESTAURANT', nx, ny);
+      }
+      c.fillStyle = rgba([255, 220, 230], 0.9 * Math.min(1, n));
+      c.fillText('BAR & RESTAURANT', nx, ny);
+      // coloured party lights sweeping the walls
+      const cols = [[255, 50, 80], [60, 120, 255], [60, 255, 140], [255, 200, 60]];
+      for (let i = 0; i < 4; i++) {
+        const k = Math.sin(t * (0.3 + i * 0.11) + i * 1.9);
+        glow(c, w * (0.5 + 0.42 * k), h * (0.3 + 0.1 * Math.cos(t * 0.5 + i)), h * (0.22 + level * 0.15), cols[i], 0.1 + level * 0.25);
+      }
+      // the shelf backlight shimmers
+      glow(c, w * 0.5, h * 0.38, w * 0.4, [255, 180, 90], 0.08 + level * 0.1);
+      c.restore();
+      // the ceiling fan
+      const fx = w * 0.5, fy = h * 0.035;
+      st.fan = (st.fan ?? 0) + 0.12 + level * 0.1;
+      c.fillStyle = '#1c1a18';
+      c.fillRect(fx - 2, 0, 4, fy);
+      for (let i = 0; i < 3; i++) {
+        const a = st.fan + (i * TAU) / 3;
+        c.save();
+        c.translate(fx, fy);
+        c.scale(1, 0.22);
+        c.rotate(a);
+        c.fillStyle = 'rgba(40,36,32,0.85)';
+        c.beginPath();
+        c.ellipse(w * 0.07, 0, w * 0.07, h * 0.03, 0, 0, TAU);
+        c.fill();
+        c.restore();
+      }
+      c.fillStyle = '#2a2622';
+      c.beginPath();
+      c.ellipse(fx, fy, w * 0.012, h * 0.008, 0, 0, TAU);
+      c.fill();
     },
   },
 
