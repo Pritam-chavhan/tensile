@@ -50,7 +50,7 @@ export class Renderer {
         life: 0, max: 0.45 + Math.random() * 0.6, r: 0.8 + Math.random() * 1.8, color,
       });
     }
-    this.ripples.push({ x, y, color, t: 0, max: 0.7 + velocity * 0.5, r0: 6, r1: 40 + velocity * 90 });
+    this.ripples.push({ x, y, color, t: 0, max: 0.55 + velocity * 0.35, r0: 4, r1: 16 + velocity * 46 });
     if (this.particles.length > 900) this.particles.splice(0, this.particles.length - 900);
   }
 
@@ -243,8 +243,8 @@ export class Renderer {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     for (const s of scene.strings) {
-      const c = bp ? [170, 220, 255] : colorForMidi(s.midi);
-      const e = s.energy(now);
+      const c = bp ? [170, 220, 255] : s.muted ? [120, 120, 135] : colorForMidi(s.midi);
+      const e = s.muted ? 0 : s.energy(now);
       const pts = this.stringPath(s, now);
       const hot = s === scene.hoverString;
       const base = s.width ?? 2;
@@ -255,12 +255,43 @@ export class Renderer {
       this.strokePath(shown, base * 4 + e * 6, rgba(c, 0.09 + 0.16 * e + (hot ? 0.1 : 0)));
       this.strokePath(shown, base * 1.6, rgba(c, 0.55 + 0.35 * e));
       ctx.globalCompositeOperation = 'source-over';
-      this.strokePath(shown, Math.max(0.8, base * 0.55), `rgba(255,255,255,${0.55 + 0.45 * e})`);
+      this.strokePath(shown, Math.max(0.8, base * 0.55), `rgba(255,255,255,${s.muted ? 0.25 : 0.55 + 0.45 * e})`);
+      if (born >= 1 && !bp) this.drawPulses(s, pts, c, now);
       this.drawAnchor(s.a, c, e, bp, s.kind === 'guitar');
       this.drawAnchor(s.b, c, e, bp, s.kind === 'guitar');
       if (bp) this.drawDimension(s, scene);
       else if (s.kind === 'guitar') this.drawNutLabel(s, c, e);
       else this.drawLabel(s, c, e, scene);
+    }
+    ctx.restore();
+  }
+
+  /**
+   * A pluck launches two waves that run to the ends and bounce back
+   * (d'Alembert's solution of the wave equation). We draw them as glints.
+   */
+  drawPulses(s, pts, c, now) {
+    const { ctx } = this;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const ex of s.excitations) {
+      const t = (now - ex.t0) / 1000;
+      if (t < 0 || t > 1.4) continue;
+      const travel = t * (0.9 + s.visualHz * 0.12); // string lengths per second
+      const fade = Math.pow(1 - t / 1.4, 2) * Math.min(1, Math.abs(ex.amp) / 12);
+      for (const dir of [-1, 1]) {
+        let u = ex.u + dir * travel;
+        u = Math.abs(u) % 2; // reflect off the fixed ends
+        if (u > 1) u = 2 - u;
+        const p = pts[Math.round(u * (pts.length - 1))];
+        const r = 10 + 8 * fade;
+        const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+        g.addColorStop(0, `rgba(255,255,255,${0.85 * fade})`);
+        g.addColorStop(0.35, rgba(c, 0.5 * fade));
+        g.addColorStop(1, rgba(c, 0));
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, TAU); ctx.fill();
+      }
     }
     ctx.restore();
   }
@@ -414,8 +445,8 @@ export class Renderer {
       const k = r.t / r.max;
       if (k >= 1) continue;
       const rad = r.r0 + (r.r1 - r.r0) * easeOut(k);
-      ctx.strokeStyle = rgba(r.color, 0.5 * (1 - k));
-      ctx.lineWidth = 2 * (1 - k) + 0.5;
+      ctx.strokeStyle = rgba(r.color, 0.42 * (1 - k) * (1 - k));
+      ctx.lineWidth = 1.6 * (1 - k) + 0.4;
       ctx.beginPath(); ctx.arc(r.x, r.y, rad, 0, TAU); ctx.stroke();
     }
     this.ripples = this.ripples.filter((r) => r.t < r.max);
