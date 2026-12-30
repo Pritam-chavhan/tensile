@@ -884,12 +884,20 @@ async function selfTest() {
   status('Self-test: loading hand tracking…');
   try {
     const t0 = performance.now();
-    const lm = await tracker.load('1.5.0').catch(() => tracker.load('1.4.0'));
+    let lm = await tracker.load('1.5.0').catch(() => tracker.load('1.4.0'));
     const loadMs = performance.now() - t0;
     const c = Object.assign(document.createElement('canvas'), { width: 640, height: 480 });
     c.getContext('2d').fillRect(0, 0, 640, 480);
-    const t1 = performance.now();
-    const res = lm.detectForVideo(c, performance.now());
+    let res;
+    let t1 = performance.now();
+    try {
+      res = lm.detectForVideo(c, performance.now());
+    } catch {
+      // same fallback the live tracker uses when the GPU path fails
+      lm = await tracker.load('1.5.0', 'CPU');
+      t1 = performance.now();
+      res = lm.detectForVideo(c, performance.now() + 1);
+    }
     status(`Self-test passed · model loaded in ${loadMs.toFixed(0)} ms on ${tracker.delegate} · one frame took ${(performance.now() - t1).toFixed(1)} ms · hands found: ${res.landmarks.length}`);
   } catch (err) {
     console.error(err);
