@@ -15,6 +15,23 @@
 // the AudioWorklet and in the Node test suite.
 
 const MIN_FREQ = 30;
+
+/**
+ * Instrument voices. Same algorithm, different physics:
+ *   loss     weight of the previous sample in the loop's loss filter
+ *            (0.5 = plain average; lower = brighter, longer-ringing highs)
+ *   sustain  multiplies the natural decay time
+ *   buzz     a soft limit on the string's travel inside the loop, like the
+ *            curved jawari bridge of a sitar: loud notes buzz, and the buzz
+ *            fades as the note dies away
+ *   pick     default pluck position (fraction of the length)
+ *   gain     output level, so every voice sounds about as loud
+ */
+export const VOICES = {
+  guitar: { loss: 0.5, sustain: 1, buzz: 0, pick: 0.22, gain: 1 },
+  harp: { loss: 0.36, sustain: 1.7, buzz: 0, pick: 0.42, gain: 0.9 },
+  sitar: { loss: 0.44, sustain: 1.5, buzz: 0.6, pick: 0.12, gain: 1.45 },
+};
 const MAX_FREQ = 4200;
 
 export function clamp(v, lo, hi) {
@@ -46,6 +63,9 @@ export class KSString {
     this.buf = new Float32Array(this.size);
     this.w = 0;
     this.sustain = opts.sustain ?? 1;
+    this.loss = opts.loss ?? 0.5;
+    this.buzz = opts.buzz ?? 0;
+    this.gain = opts.gain ?? 1;
     this.rng = opts.rng ?? Math.random;
 
     // filter states
@@ -69,15 +89,27 @@ export class KSString {
     return clamp(7.5 * Math.pow(110 / freq, 0.55), 0.9, 14) * sustain;
   }
 
+  /** Switch instrument voice (see VOICES). */
+  setVoice(name) {
+    const v = VOICES[name] ?? VOICES.guitar;
+    this.loss = v.loss;
+    this.sustain = v.sustain;
+    this.buzz = v.buzz;
+    this.gain = v.gain;
+    this.voice = name in VOICES ? name : 'guitar';
+    this.setFrequency(this.freq ?? 220);
+  }
+
   setFrequency(freq) {
     const f = clamp(freq, MIN_FREQ, MAX_FREQ);
     this.freq = f;
-    // Total loop delay must be sr / f samples. The averaging loss filter adds
-    // half a sample, the allpass adds `frac`, the delay line the rest.
+    // Total loop delay must be sr / f samples. The loss filter adds `loss`
+    // samples of delay, the allpass adds `frac`, the delay line the rest.
     const period = this.sr / f;
-    let d = Math.floor(period - 0.5 - 0.15);
+    const lossDelay = this.loss ?? 0.5;
+    let d = Math.floor(period - lossDelay - 0.15);
     if (d < 2) d = 2;
-    const frac = period - 0.5 - d; // ~[0.15, 1.15): keeps the allpass well-behaved
+    const frac = period - lossDelay - d; // ~[0.15, 1.15): keeps the allpass well-behaved
     this.D = d;
     this.C = (1 - frac) / (1 + frac);
     this.period = period;
@@ -167,8 +199,8 @@ export class KSString {
     if (r < 0) r += this.size;
     const x = this.buf[r];
 
-    // loss filter: two-point average (half a sample of delay, gentle high cut)
-    const loss = 0.5 * (x + this.lossPrev);
+    // loss filter: two-point weighted average (gentle high cut)
+    const loss = (1 - this.loss) * x + this.loss * this.lossPrev;
     this.lossPrev = x;
 
     // allpass for the fractional part of the delay
@@ -181,7 +213,15 @@ export class KSString {
       g *= 0.985;
       this.dampSamples--;
     }
-    const y = g * ap;
+    let y = g * ap;
+    if (this.buzz > 0) {
+      // jawari: a gentle cubic bend on the string's travel. Big swings get
+      // squashed a little (so energy only ever goes down) and the lost energy
+      // reappears as bright upper harmonics; quiet tails pass through clean.
+      if (y > 1) y = 1;
+      else if (y < -1) y = -1;
+      y -= this.buzz * y * y * y;
+    }
     this.buf[this.w] = y;
     this.w++;
     if (this.w >= this.size) this.w = 0;
@@ -196,7 +236,7 @@ export class KSString {
     } else {
       this.quiet = 0;
     }
-    return out;
+    return out * this.gain;
   }
 
   _sleep() {

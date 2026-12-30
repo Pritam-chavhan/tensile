@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { KSString, makeRng } from '../src/audio/ksCore.js';
+import { KSString, makeRng, VOICES } from '../src/audio/ksCore.js';
 
 const SR = 48000;
 
@@ -94,4 +94,42 @@ test('scheduled plucks start at the requested sample', () => {
 
 test('low strings ring longer than high strings', () => {
   assert.ok(KSString.decayTime(82) > KSString.decayTime(660));
+});
+
+test('every instrument voice stays in tune (within 5 cents)', () => {
+  for (const voice of Object.keys(VOICES)) {
+    for (const f of [98, 196, 392]) {
+      const s = new KSString(SR, { rng: makeRng(7) });
+      s.setVoice(voice);
+      s.setFrequency(f);
+      s.pluck(0.6, VOICES[voice].pick);
+      const y = s.render(SR * 0.8).slice(SR * 0.3);
+      const est = detectPitch(y, SR);
+      assert.ok(Math.abs(cents(est, f)) < 5, `${voice} ${f} Hz -> ${est.toFixed(2)} Hz`);
+    }
+  }
+});
+
+test('the harp rings longer than the guitar, and the sitar buzzes', () => {
+  const tail = (voice) => {
+    const s = new KSString(SR, { rng: makeRng(8) });
+    s.setVoice(voice);
+    s.setFrequency(220);
+    s.pluck(0.9, 0.3);
+    s.render(SR * 2);
+    const y = s.render(4800);
+    return Math.sqrt(y.reduce((a, v) => a + v * v, 0) / y.length);
+  };
+  assert.ok(tail('harp') > tail('guitar') * 1.5);
+  const bright = (voice) => {
+    const s = new KSString(SR, { rng: makeRng(9) });
+    s.setVoice(voice);
+    s.setFrequency(110);
+    s.pluck(1, 0.3);
+    const y = s.render(SR * 0.5).slice(SR * 0.05, SR * 0.3);
+    let e = 0, d = 0;
+    for (let i = 1; i < y.length; i++) { e += y[i] * y[i]; d += (y[i] - y[i - 1]) ** 2; }
+    return d / e;
+  };
+  assert.ok(bright('sitar') > bright('guitar'), 'sitar keeps more high harmonics while ringing');
 });
