@@ -5,6 +5,7 @@
 
 import { colorForMidi, rgba, noteName, tensionNewtons } from '../music.js';
 import { normal, mid } from '../geometry.js';
+import { drawTabla, drawTicker } from './tablaView.js';
 
 const FONT = '"Space Grotesk", "Inter", system-ui, sans-serif';
 const MONO = '"JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace';
@@ -84,11 +85,13 @@ export class Renderer {
     if (scene.guitar) this.drawFretboard(scene);
     this.drawStrings(scene);
     if (scene.preview) this.drawPreview(scene);
+    if (scene.tabla) drawTabla(ctx, scene);
     this.drawEffects(dt);
     this.drawHands(scene);
     if (scene.trash) this.drawTrash(scene.trash);
     this.drawScope(scene);
     if (scene.guitar) this.drawChord(scene);
+    if (scene.theka) drawTicker(ctx, scene.theka, scene.stage ?? { x: 0, y: 0, w: this.w, h: this.h }, now);
     if (scene.loop) this.drawLoop(scene.loop, scene.stage);
     if (scene.framing) this.drawFraming(scene.framing);
     this.drawGrain();
