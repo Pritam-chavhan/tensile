@@ -4,7 +4,7 @@ import { AudioEngine } from './audio/engine.js';
 import { Renderer } from './render/renderer.js';
 import { AirString, PluckDetector, guitarLayout } from './strings.js';
 import { HandTracker } from './tracking/handTracker.js';
-import { PinchDetector, countFingers, extendedFingers, Stable, TIPS } from './tracking/gestures.js';
+import { PinchDetector, countFingers, Stable, TIPS } from './tracking/gestures.js';
 import { dist, mid, normal, pointToSegment } from './geometry.js';
 import {
   SCALES, SCALE_ORDER, pitchForLength, colorForMidi, chordMidis, midiToFreq,
@@ -13,7 +13,7 @@ import {
 import { Recorder, download } from './recorder.js';
 import { encodeShare, decodeShare } from './share.js';
 import { Looper } from './looper.js';
-import { tablaLayout, StrikeDetector, combinedBol, headPoint, BOLS, TEENTAAL, BOL_PARTS } from './tabla.js';
+import { tablaLayout, StrikeDetector, combinedBol, headPoint, hitPoint, BOLS, TEENTAAL, BOL_PARTS } from './tabla.js';
 import { ThekaPlayer } from './audio/drums.js';
 import { DAYAN_COLOR, BAYAN_COLOR } from './render/tablaView.js';
 
@@ -245,7 +245,7 @@ function tablaGestures(hands, pointers, now) {
   if (m && now < m.until) {
     const hand = hands.find((x) => x.id === m.group);
     const tip = hand?.landmarks[8];
-    if (tip && headPoint(tabla.drums.bayan, tip)) {
+    if (tip && hitPoint(tabla.drums.bayan, tip)) {
       const k = Math.max(0, Math.min(1, (tip.x - m.x0) / (tabla.drums.bayan.rx * 0.8)));
       audio.tabla?.meend(1 + 0.45 * k);
     }
@@ -345,17 +345,19 @@ function processHands(hands, now) {
   const pointers = [];
   for (const h of hands) {
     if (state.mode === 'guitar' && h.role === 'chord') continue;
-    // on the tabla only fingers that are held out strike; curled ones ride along
-    const ext = state.mode === 'tabla' ? extendedFingers(h.landmarks) : null;
-    const flat = ext ? ext.filter(Boolean).length >= 4 : false;
-    for (const [ti, t] of TIPS.entries()) {
-      if (h.pinch.pinching && (t === 4 || t === 8)) continue;
-      if (grabs.has(h.id) || bends.has(h.id)) continue;
+    const tabla = state.mode === 'tabla';
+    // on the tabla, index, middle and ring fingers strike, and the palm marks flat-hand slaps
+    const keys = tabla ? [8, 12, 16, 9] : TIPS;
+    const flat = tabla && !h.pinch.pinching && countFingers(h.landmarks) >= 4;
+    for (const t of keys) {
+      if (!tabla && h.pinch.pinching && (t === 4 || t === 8)) continue;
+      if (!tabla && (grabs.has(h.id) || bends.has(h.id))) continue;
       const key = `${h.id}:${t}`;
       const p = h.landmarks[t];
       const prev = tips.get(key);
-      if (prev && !(ext && !ext[ti])) pointers.push({ key, group: h.id, flat, prev: prev.p, curr: p, dt: (now - prev.t) / 1000 });
+      if (prev) pointers.push({ key, group: h.id, palm: t === 9, flat, prev: prev.p, curr: p, dt: (now - prev.t) / 1000 });
       tips.set(key, { p: { x: p.x, y: p.y }, t: now });
+      if (t === 9) continue;
       const tc = h.colorIndex ? [120, 210, 255] : [255, 190, 110];
       renderer.trail(key, p, now, tc);
       if (prev && t !== 4) {
