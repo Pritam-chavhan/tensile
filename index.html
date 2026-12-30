@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Tensile · play strings in mid-air</title>
+  <meta name="description" content="Pull strings out of thin air and play them with your fingers. Webcam hand tracking and physically modelled strings, right in your browser." />
+  <meta name="theme-color" content="#05060b" />
+  <meta property="og:title" content="Tensile · play strings in mid-air" />
+  <meta property="og:description" content="Pinch to pull a string out of thin air, swipe a finger to pluck it. Runs in the browser; video never leaves your device." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="docs/og.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2305060b'/%3E%3Cpath d='M10 46 Q32 30 54 18' stroke='%23ffc45c' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3Cpath d='M10 30 Q32 40 54 50' stroke='%235ccaff' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="stage" aria-label="Tensile instrument"></canvas>
+
+  <header class="bar top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="word">Tensile</span>
+    </div>
+    <div class="seg" role="tablist" aria-label="Instrument">
+      <button role="tab" data-mode="free" class="on" title="Strings mode (G)">Strings</button>
+      <button role="tab" data-mode="guitar" title="Guitar mode (G)">Guitar</button>
+    </div>
+    <div class="tools">
+      <label class="select" id="scaleWrap" title="Scale (S)">
+        <select id="scale" aria-label="Scale"></select>
+      </label>
+      <button class="icon" id="bpBtn" title="Blueprint view (B)" aria-pressed="false">
+        <svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6"/></svg><span>Blueprint</span>
+      </button>
+      <button class="icon" id="shareBtn" title="Copy a link to these strings">
+        <svg viewBox="0 0 24 24"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg><span>Share</span>
+      </button>
+      <button class="icon" id="clearBtn" title="Clear strings (C)">
+        <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><span>Clear</span>
+      </button>
+      <div class="rec">
+        <button class="record" id="recBtn" title="Record a clip with sound (R)"><span class="dot"></span><span id="recLabel">Record</span></button>
+        <div class="recfmt" role="radiogroup" aria-label="Clip format">
+          <button data-fmt="landscape" class="on" title="16:9 for YouTube and the web">16:9</button>
+          <button data-fmt="vertical" title="9:16 for LinkedIn, Reels and Shorts">9:16</button>
+        </div>
+      </div>
+      <button class="icon round" id="helpBtn" title="How to play (H)">?</button>
+    </div>
+  </header>
+
+  <div class="hint" id="hint" aria-live="polite"></div>
+  <div class="stats" id="stats"></div>
+  <div class="toast" id="toast" role="status"></div>
+  <div class="countdown" id="countdown"></div>
+
+  <section class="splash" id="splash">
+    <div class="splash-inner">
+      <p class="kicker">a mid-air string instrument</p>
+      <h1>Tensile</h1>
+      <p class="lede">Pinch with both hands and pull a string out of thin air.<br />Swipe a finger through it to play.</p>
+      <div class="actions">
+        <button class="primary" id="startCam">
+          <svg viewBox="0 0 24 24"><path d="M15 10l5-3v10l-5-3M3 7h12v10H3z"/></svg>
+          Start with camera
+        </button>
+        <button class="ghost" id="startPointer">Try with mouse or touch</button>
+      </div>
+      <p class="fine">Hand tracking runs on your device. No video is uploaded, ever.</p>
+      <p class="status" id="status"></p>
+    </div>
+    <footer class="credit">Built by <a href="https://github.com/Pritam-chavhan" target="_blank" rel="noopener">Pritam Chavhan</a></footer>
+  </section>
+
+  <section class="help" id="help" hidden>
+    <div class="card">
+      <button class="close" id="helpClose" aria-label="Close">×</button>
+      <h2>How to play</h2>
+      <div class="cols">
+        <div>
+          <h3>Strings</h3>
+          <ul>
+            <li><b>Make a string:</b> pinch with both hands, pull apart, let go.</li>
+            <li><b>Play:</b> swipe any fingertip through a string. Faster is louder and brighter.</li>
+            <li><b>Pitch:</b> longer strings are lower, like a real string.</li>
+            <li><b>Move or retune:</b> pinch a glowing end and drag it.</li>
+            <li><b>Remove:</b> drag an end into the circle that appears.</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Guitar</h3>
+          <ul>
+            <li><b>Chord hand</b> (left side of the screen): hold up 1 to 5 fingers for G, C, D, Em, Am. A fist mutes.</li>
+            <li><b>Strum hand:</b> sweep through the six strings, down or up.</li>
+          </ul>
+          <h3>Mouse and touch</h3>
+          <ul>
+            <li>Drag on empty space to make a string (on touch, hold first).</li>
+            <li>Move across strings to play them.</li>
+          </ul>
+        </div>
+      </div>
+      <p class="keys"><kbd>G</kbd> mode <kbd>S</kbd> scale <kbd>B</kbd> blueprint <kbd>R</kbd> record <kbd>Z</kbd> undo <kbd>C</kbd> clear <kbd>Space</kbd> strum <kbd>1</kbd>–<kbd>5</kbd> chords <kbd>F</kbd> full screen</p>
+    </div>
+  </section>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
