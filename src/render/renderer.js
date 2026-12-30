@@ -23,6 +23,7 @@ export class Renderer {
       s: 0.002 + Math.random() * 0.006, p: Math.random() * TAU,
     }));
     this.grain = null;
+    this.flashes = [];
     this.theme = 'aurora';
   }
 
@@ -54,6 +55,13 @@ export class Renderer {
     if (this.particles.length > 900) this.particles.splice(0, this.particles.length - 900);
   }
 
+  /** A hard strum: a brief wash of light and a wide shockwave. */
+  flash(x, y, color, velocity) {
+    this.flashes.push({ x, y, color, t: 0, max: 0.45, a: 0.12 + 0.1 * velocity });
+    this.ripples.push({ x, y, color, t: 0, max: 0.9, r0: 20, r1: 260 + velocity * 160 });
+    if (this.flashes.length > 6) this.flashes.shift();
+  }
+
   trail(key, p, now, color) {
     let t = this.trails.get(key);
     if (!t) { t = { pts: [], color }; this.trails.set(key, t); }
@@ -72,6 +80,7 @@ export class Renderer {
     ctx.globalCompositeOperation = 'source-over';
     this.drawBackground(scene);
     this.drawAmbientGlow(scene);
+    this.drawFlashes(dt);
     if (scene.guitar) this.drawFretboard(scene);
     this.drawStrings(scene);
     if (scene.preview) this.drawPreview(scene);
@@ -80,6 +89,7 @@ export class Renderer {
     if (scene.trash) this.drawTrash(scene.trash);
     this.drawScope(scene);
     if (scene.guitar) this.drawChord(scene);
+    if (scene.loop) this.drawLoop(scene.loop, scene.stage);
     if (scene.framing) this.drawFraming(scene.framing);
     this.drawGrain();
     ctx.restore();
@@ -162,6 +172,51 @@ export class Renderer {
     v.addColorStop(1, bp ? 'rgba(2,10,24,0.75)' : 'rgba(0,0,0,0.72)');
     ctx.fillStyle = v;
     ctx.fillRect(0, 0, w, h);
+  }
+
+  drawFlashes(dt) {
+    const { ctx, w, h } = this;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const f of this.flashes) {
+      f.t += dt;
+      const k = f.t / f.max;
+      if (k >= 1) continue;
+      const R = Math.max(w, h) * (0.5 + 0.4 * k);
+      const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, R);
+      g.addColorStop(0, rgba(f.color, f.a * (1 - k)));
+      g.addColorStop(1, rgba(f.color, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    }
+    this.flashes = this.flashes.filter((f) => f.t < f.max);
+    ctx.restore();
+  }
+
+  /** Looper ring, drawn into the picture so it shows up in recordings too. */
+  drawLoop(loop, stage) {
+    const { ctx } = this;
+    const st = stage ?? { x: 0, y: 0, w: this.w, h: this.h };
+    const x = st.x + st.w - 46, y = st.y + 92, r = 18;
+    ctx.save();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
+    const rec = loop.mode === 'rec';
+    ctx.strokeStyle = rec ? 'rgba(255,90,120,0.95)' : 'rgba(120,230,200,0.95)';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    if (rec) ctx.arc(x, y, r, 0, TAU);
+    else ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + TAU * loop.progress);
+    ctx.globalAlpha = rec ? 0.5 + 0.5 * Math.sin(loop.progress * TAU) : 1;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.font = `600 10px ${MONO}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(255,255,255,0.8)';
+    ctx.fillText(rec ? 'REC' : 'LOOP', x, y);
+    ctx.restore();
   }
 
   drawGrid() {
