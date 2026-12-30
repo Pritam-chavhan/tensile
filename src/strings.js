@@ -99,15 +99,18 @@ export class AirString {
  * so the notes roll like a real strum instead of firing as one block.
  */
 export class PluckDetector {
-  constructor({ cooldownMs = 85, minSpeed = 0.12, maxSpread = 0.045 } = {}) {
+  constructor({ cooldownMs = 85, minSpeed = 0.12, maxSpread = 0.045, maxJump = 0.5 } = {}) {
     this.cooldownMs = cooldownMs;
+    this.maxJump = maxJump; // a tip that "teleports" this far in one frame is a tracking glitch
     this.minSpeed = minSpeed; // in screen diagonals per second
     this.maxSpread = maxSpread;
     this.last = new Map(); // `${pointerKey}|${stringId}` -> time
   }
 
   /**
-   * @param {Array<{key:string, prev:{x,y}, curr:{x,y}, dt:number}>} pointers
+   * @param {Array<{key:string, group?:string, prev:{x,y}, curr:{x,y}, dt:number}>} pointers
+   *   `group` ties fingertips of one hand together: a strum with four fingers
+   *   still sounds each string once, like a pick.
    * @param {AirString[]} strings
    * @param {number} now   ms
    * @param {number} diag  screen diagonal in px
@@ -117,13 +120,14 @@ export class PluckDetector {
     for (const p of pointers) {
       if (!p.prev || !p.curr || p.dt <= 0) continue;
       const travel = dist(p.prev, p.curr);
+      if (travel > this.maxJump * diag) continue;
       const speed = travel / p.dt / diag; // diagonals per second
       if (speed < this.minSpeed) continue;
       for (const s of strings) {
         if (s.muted) continue;
         const hit = segmentIntersection(p.prev, p.curr, s.a, s.b);
         if (!hit) continue;
-        const k = `${p.key}|${s.id}`;
+        const k = `${p.group ?? p.key}|${s.id}`;
         const lastT = this.last.get(k) ?? -Infinity;
         if (now - lastT < this.cooldownMs) continue;
         this.last.set(k, now);

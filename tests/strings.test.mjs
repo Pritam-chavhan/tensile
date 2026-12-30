@@ -53,3 +53,17 @@ test('the drawn string starts in the plucked shape and settles', () => {
   assert.equal(s.displacement(0, 0), 0, 'ends are fixed');
   assert.ok(Math.abs(s.displacement(0.25, 20000)) < 1e-3, 'it comes to rest');
 });
+
+test('four fingers of one hand strum each string once, like a pick', () => {
+  const strings = guitarLayout(1280, 720).map((g) => new AirString(g.a, g.b, pitch, { kind: 'guitar' }));
+  const d = new PluckDetector();
+  const fingers = [0, 20, 40, 60].map((dx) => ({ key: `R:${dx}`, group: 'R', prev: { x: 900 + dx, y: 150 }, curr: { x: 900 + dx, y: 600 }, dt: 1 / 30 }));
+  const hits = d.detect(fingers, strings, 1000, diag);
+  assert.equal(hits.length, 6);
+});
+
+test('a fingertip that teleports across the screen is ignored', () => {
+  const s = new AirString({ x: 400, y: 0 }, { x: 400, y: 720 }, pitch);
+  const hits = new PluckDetector().detect([{ key: 'x', prev: { x: 0, y: 300 }, curr: { x: 1200, y: 300 }, dt: 1 / 30 }], [s], 0, diag);
+  assert.equal(hits.length, 0);
+});
