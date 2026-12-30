@@ -212,10 +212,25 @@ export class Renderer {
   stringPath(s, now, segments = 56) {
     const n = normal(s.a, s.b);
     const pts = [];
+    // a bent string is two straight runs meeting at the finger
+    let split = 0.5;
+    if (s.bend) {
+      const da = Math.hypot(s.bend.x - s.a.x, s.bend.y - s.a.y);
+      const db = Math.hypot(s.b.x - s.bend.x, s.b.y - s.bend.y);
+      split = da / (da + db || 1);
+    }
     for (let i = 0; i <= segments; i++) {
       const x = i / segments;
-      const d = s.displacement(x, now);
-      pts.push({ x: s.a.x + (s.b.x - s.a.x) * x + n.x * d, y: s.a.y + (s.b.y - s.a.y) * x + n.y * d });
+      const d = s.displacement(x, now) * (s.bend ? 0.4 : 1);
+      let bx, by;
+      if (s.bend) {
+        if (x <= split) { const k = x / split; bx = s.a.x + (s.bend.x - s.a.x) * k; by = s.a.y + (s.bend.y - s.a.y) * k; }
+        else { const k = (x - split) / (1 - split); bx = s.bend.x + (s.b.x - s.bend.x) * k; by = s.bend.y + (s.b.y - s.bend.y) * k; }
+      } else {
+        bx = s.a.x + (s.b.x - s.a.x) * x;
+        by = s.a.y + (s.b.y - s.a.y) * x;
+      }
+      pts.push({ x: bx + n.x * d, y: by + n.y * d });
     }
     return pts;
   }
@@ -337,6 +352,11 @@ export class Renderer {
     ctx.textBaseline = 'middle';
     ctx.fillStyle = rgba(c, 1);
     ctx.fillText(noteName(s.midi), x, y);
+    if (s.bend && s.bendFactor > 1.003) {
+      ctx.font = `500 11px ${MONO}`;
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      ctx.fillText(`+${(1200 * Math.log2(s.bendFactor)).toFixed(0)} cents`, x, y + 16);
+    }
     if (scene.showHz) {
       ctx.font = `400 10px ${MONO}`;
       ctx.fillStyle = 'rgba(255,255,255,0.55)';
@@ -645,7 +665,10 @@ export class Renderer {
     ctx.textAlign = 'left';
     ctx.font = `500 12px ${FONT}`;
     ctx.fillStyle = 'rgba(255,255,255,0.55)';
-    ctx.fillText('chord hand: 1 G · 2 C · 3 D · 4 Em · 5 Am · fist mutes', x, y + 128);
+    ctx.fillText('fingers up on your chord hand', x, y + 124);
+    ctx.fillStyle = 'rgba(255,255,255,0.4)';
+    ctx.fillText('1 G · 2 C · 3 D · 4 Em · 5 Am', x, y + 142);
+    ctx.fillText('fist mutes', x, y + 160);
     void w;
     ctx.restore();
   }
