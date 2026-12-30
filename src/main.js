@@ -16,6 +16,8 @@ import { Looper } from './looper.js';
 import { tablaLayout, StrikeDetector, combinedBol, headPoint, hitPoint, BOLS, TEENTAAL, BOL_PARTS } from './tabla.js';
 import { ThekaPlayer } from './audio/drums.js';
 import { DAYAN_COLOR, BAYAN_COLOR } from './render/tablaView.js';
+import { SceneStage, SCENE_LIST } from './render/scenes.js';
+import { PersonSegmenter } from './tracking/segmenter.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('stage');
@@ -25,6 +27,8 @@ const tracker = new HandTracker();
 const plucks = new PluckDetector();
 const looper = new Looper();
 const strikes = new StrikeDetector();
+const place = new SceneStage(); // the scene you play in, and the crowd
+const segmenter = new PersonSegmenter();
 const tabla = { drums: null, hits: [], popups: [], last: { dayan: null, bayan: null }, meend: null, showZones: true };
 let theka = null; // ThekaPlayer, made once audio is running
 let thekaView = null; // { beat, at, bpm } for the ticker
@@ -43,6 +47,7 @@ const state = {
   w: 0, h: 0, dpr: 1,
   stage: null, // where the instrument lives (narrower when framing a 9:16 clip)
   cmPerPx: 0.05,
+  scene: 'chaupal',
 };
 
 // per-hand gesture memory, keyed by tracker slot id
@@ -70,6 +75,7 @@ function resize() {
   }
   state.w = w; state.h = h; state.dpr = dpr;
   renderer.resize(w, h, dpr);
+  place.resize(w, h);
   updateStage();
 }
 
@@ -140,6 +146,7 @@ function play(s, u, velocity, delay = 0, dir = 1, point = null, fromLoop = false
   const m = mid(s.a, s.b);
   const pan = ((m.x / state.w) * 2 - 1) * 0.8;
   audio.pluck(s.id, s.freq, { velocity, position: pos, pan, delay });
+  place.hit(velocity, now);
   s.pluck(u, velocity, now + delay * 1000, dir);
   const p = point ?? { x: s.a.x + (s.b.x - s.a.x) * u, y: s.a.y + (s.b.y - s.a.y) * u };
   setTimeout(() => {
@@ -182,6 +189,7 @@ function strike(drumName, bol, velocity, p = null, fromLoop = false, quiet = fal
   const at = p ?? defaultSpot(drumName, bol);
   if (!fromLoop) looper.record({ kind: 'tabla', drum: drumName, bol, velocity, p: at }, now);
   const pan = ((drum.x / state.w) * 2 - 1) * 0.7;
+  place.hit(velocity, now);
   if (drumName === 'dayan') audio.tabla?.dayan(bol, velocity, audio.ctx.currentTime, pan);
   else audio.tabla?.bayan(bol, velocity, audio.ctx.currentTime, pan);
   showStrike(drumName, bol, velocity, at, quiet);
@@ -632,8 +640,20 @@ function frame() {
     trash = { ...t, hot: ends.some((e) => dist(e, t) < t.r) };
   }
 
+  // the scene and its crowd
+  place.update(now, dt * 1000, { bpm: theka?.playing ? theka.bpm : 92, playing: !!theka?.playing });
+  for (const ev of place.takeEvents()) {
+    if (!audio.ready || !audio.crowd) break;
+    if (ev.type === 'applause') audio.crowd.applause(ev.intensity, ev);
+    else if (ev.type === 'whistle') audio.crowd.whistle((ev.delay ?? 0) / 1000);
+  }
+  const cam = state.input === 'camera' && tracker.ready;
+  const person = cam && place.id !== 'natural' && !state.blueprint ? segmenter.update(tracker.video, now, place.tint) : null;
+
   renderer.draw({
     now, dt,
+    sceneStage: place,
+    person: person && segmenter.coverage > 0.005 ? person : null,
     strings: activeStrings(),
     hands: state.input === 'camera' ? state.hands : [],
     video: state.input === 'camera' && tracker.ready ? tracker.video : null,
@@ -668,6 +688,7 @@ function updateHud(now) {
   hudAt = now;
   const parts = [`${Math.round(fps)} fps`];
   if (state.input === 'camera' && tracker.ready) parts.push(`hands ${tracker.inferMs.toFixed(1)} ms ${tracker.delegate}`);
+  if (segmenter.ready && place.id !== 'natural') parts.push(`cut-out ${segmenter.ms.toFixed(1)} ms`);
   if (audio.ready) parts.push(`audio ${audio.latencyMs().toFixed(0)} ms`);
   if (state.mode === 'free') parts.push(`${state.strings.length} string${state.strings.length === 1 ? '' : 's'}`);
   $('stats').textContent = parts.join('  ·  ');
@@ -727,6 +748,16 @@ function setScale(key) {
   retuneAll();
   const top = [...state.strings].sort((a, b) => b.length - a.length);
   top.forEach((s, i) => setTimeout(() => play(s, 0.5, 0.35), i * 70)); // let them hear the new scale
+}
+
+function setScene(id, announce = true) {
+  id = place.set(id);
+  state.scene = id;
+  $('scene').value = id;
+  try { localStorage.setItem('tensile.scene', id); } catch {}
+  const s = SCENE_LIST.find((x) => x.id === id);
+  if (announce && s) toast(s.deva ? `${s.label} · ${s.deva}` : s.label);
+  if (id !== 'natural' && state.input === 'camera' && !segmenter.ready && !segmenter.loading && !segmenter.failed) segmenter.load(tracker.version);
 }
 
 function setBlueprint(on) {
@@ -830,6 +861,13 @@ function bindUi() {
   sel.value = state.scale;
   sel.addEventListener('change', () => setScale(sel.value));
   $('voice').addEventListener('change', () => setVoice($('voice').value));
+  for (const sc of SCENE_LIST) {
+    const o = document.createElement('option');
+    o.value = sc.id;
+    o.textContent = sc.label;
+    $('scene').appendChild(o);
+  }
+  $('scene').addEventListener('change', () => setScene($('scene').value));
   $('loopBtn').addEventListener('click', () => state.input && pressLoop());
   $('thekaBtn').addEventListener('click', () => state.input && toggleTheka());
   canvas.addEventListener('contextmenu', (e) => state.mode === 'tabla' && e.preventDefault());
@@ -858,6 +896,8 @@ function bindUi() {
     else if (k === 't') toggleTheka();
     else if ((k === '[' || k === ']') && theka) { theka.bpm = Math.max(50, Math.min(180, theka.bpm + (k === ']' ? 6 : -6))); toast(`${theka.bpm} BPM`); }
     else if (k === 'b') setBlueprint(!state.blueprint);
+    else if (k === 'v') { const ids = SCENE_LIST.map((x) => x.id); setScene(ids[(ids.indexOf(state.scene) + 1) % ids.length]); }
+    else if (k === 'a') { place.audienceOn = !place.audienceOn; toast(place.audienceOn ? 'The crowd is back' : 'Crowd hidden'); }
     else if (k === 's') setScale(SCALE_ORDER[(SCALE_ORDER.indexOf(state.scale) + 1) % SCALE_ORDER.length]);
     else if (k === 'r') toggleRecord();
     else if (k === 'l') pressLoop();
@@ -895,6 +935,7 @@ async function start(input) {
     }
   }
   state.input = input;
+  if (input === 'camera' && place.id !== 'natural') segmenter.load(tracker.version);
   document.body.classList.remove('splashing');
   $('splash').classList.add('gone');
   if (state.strings.length) strumAll();
@@ -906,6 +947,10 @@ function boot() {
   document.body.classList.add('splashing');
   bindUi();
   resize();
+  let saved = null;
+  try { saved = localStorage.getItem('tensile.scene'); } catch {}
+  const asked = /[?&]scene=([a-z]+)/.exec(location.search || '')?.[1];
+  setScene(asked || saved || state.scene, false);
   const shared = decodeShare(location.hash);
   if (shared) {
     if (SCALES[shared.scale]) { state.scale = shared.scale; $('scale').value = shared.scale; }

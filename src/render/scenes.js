@@ -1,0 +1,558 @@
+// Places to play in, drawn entirely in code.
+//
+// Each scene has a static layer (painted once per size, then softened like a
+// shallow depth of field so you stay sharp in front of it), an animated layer
+// (bulbs, smoke, fireflies, fans, fireworks) and a crowd that sits around you.
+// Nothing here is a photo or a download: every wall, bulb and person is a
+// handful of paths, so it scales to any screen and costs no bandwidth.
+
+import { Audience, makeRng } from './audience.js';
+
+const TAU = Math.PI * 2;
+const DEVA = '"Tiro Devanagari Hindi", "Noto Sans Devanagari", "Space Grotesk", system-ui, sans-serif';
+const SANS = '"Space Grotesk", "Inter", system-ui, sans-serif';
+
+export const SCENE_LIST = [
+  { id: 'natural', label: 'Camera', deva: '' },
+  { id: 'chaupal', label: 'Village chaupal', deva: 'गाँव की चौपाल' },
+  { id: 'studio', label: 'Neon studio', deva: '' },
+];
+
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const lerp = (a, b, k) => a + (b - a) * k;
+const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+
+function makeCanvas(w, h) {
+  if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
+}
+
+function glow(ctx, x, y, r, c, a) {
+  if (r <= 0 || a <= 0) return;
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, rgba(c, a));
+  g.addColorStop(0.35, rgba(c, a * 0.35));
+  g.addColorStop(1, rgba(c, 0));
+  ctx.fillStyle = g;
+  ctx.fillRect(x - r, y - r, r * 2, r * 2);
+}
+
+function vgrad(ctx, y0, y1, stops) {
+  const g = ctx.createLinearGradient(0, y0, 0, y1);
+  stops.forEach(([o, c]) => g.addColorStop(o, c));
+  return g;
+}
+
+// Points along a hanging wire between two posts.
+function wire(p0, p1, sag, n) {
+  const pts = [];
+  for (let i = 0; i <= n; i++) {
+    const k = i / n;
+    pts.push({ x: lerp(p0.x, p1.x, k), y: lerp(p0.y, p1.y, k) + sag * 4 * k * (1 - k), k });
+  }
+  return pts;
+}
+
+function strokePts(ctx, pts) {
+  ctx.beginPath();
+  pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+  ctx.stroke();
+}
+
+// A string of bulbs. Brightness breathes with the music.
+function bulbString(ctx, pts, t, level, colors, size, seed = 1) {
+  ctx.strokeStyle = 'rgba(20,16,14,0.8)';
+  ctx.lineWidth = Math.max(1, size * 0.12);
+  strokePts(ctx, pts);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  pts.forEach((p, i) => {
+    if (i === 0 || i === pts.length - 1) return;
+    const c = colors[(i + seed) % colors.length];
+    const flick = 0.82 + 0.18 * Math.sin(t * (2.3 + ((i * 7) % 5) * 0.4) + i * 1.7);
+    const b = clamp(flick * (0.75 + level * 1.6), 0, 1.6);
+    glow(ctx, p.x, p.y + size * 0.6, size * (3.2 + level * 4), c, 0.16 * b);
+    glow(ctx, p.x, p.y + size * 0.6, size * 1.2, c, 0.75 * Math.min(1, b));
+    ctx.fillStyle = rgba([255, 250, 235], 0.9 * Math.min(1, b));
+    ctx.beginPath();
+    ctx.arc(p.x, p.y + size * 0.6, size * 0.35, 0, TAU);
+    ctx.fill();
+  });
+  ctx.restore();
+}
+
+function text(ctx, str, x, y, size, color, { font = DEVA, weight = 600, align = 'center', base = 'middle', stroke = null, lw = 0 } = {}) {
+  ctx.font = `${weight} ${size}px ${font}`;
+  ctx.textAlign = align;
+  ctx.textBaseline = base;
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lw || size * 0.12;
+    ctx.lineJoin = 'round';
+    ctx.strokeText(str, x, y);
+  }
+  ctx.fillStyle = color;
+  ctx.fillText(str, x, y);
+}
+
+function rect(ctx, x, y, w, h, c) {
+  ctx.fillStyle = c;
+  ctx.fillRect(x, y, w, h);
+}
+
+function stars(ctx, w, h, r, n, maxY) {
+  for (let i = 0; i < n; i++) {
+    const a = 0.25 + r() * 0.6;
+    ctx.fillStyle = `rgba(255,248,230,${a})`;
+    const s = r() < 0.08 ? 1.6 : 0.9;
+    ctx.fillRect(r() * w, r() * maxY * h, s, s);
+  }
+}
+
+// A charpai: wooden frame, four legs, woven rope bed.
+function charpai(ctx, x, y, w, h, dark = 1) {
+  const leg = Math.max(2, w * 0.03);
+  ctx.fillStyle = `rgba(${74 * dark | 0},${48 * dark | 0},${28 * dark | 0},1)`;
+  ctx.fillRect(x, y, leg, h * 2.3);
+  ctx.fillRect(x + w - leg, y, leg, h * 2.3);
+  // rope weave
+  ctx.fillStyle = `rgba(${186 * dark | 0},${160 * dark | 0},${112 * dark | 0},1)`;
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = `rgba(${120 * dark | 0},${96 * dark | 0},${60 * dark | 0},0.8)`;
+  ctx.lineWidth = 1;
+  const step = Math.max(4, h * 0.45);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  for (let i = -h; i < w + h; i += step) {
+    ctx.beginPath();
+    ctx.moveTo(x + i, y);
+    ctx.lineTo(x + i + h, y + h);
+    ctx.moveTo(x + i + h, y);
+    ctx.lineTo(x + i, y + h);
+    ctx.stroke();
+  }
+  ctx.restore();
+  ctx.fillStyle = `rgba(${96 * dark | 0},${62 * dark | 0},${36 * dark | 0},1)`;
+  ctx.fillRect(x, y - h * 0.18, w, h * 0.3);
+  ctx.fillRect(x, y + h * 0.85, w, h * 0.3);
+}
+
+function windows(ctx, x, y, w, h, r, warm = 0.55) {
+  const cols = Math.max(1, Math.floor(w / 16));
+  const rows = Math.max(1, Math.floor(h / 22));
+  const cw = w / cols;
+  const rh = h / rows;
+  for (let i = 0; i < cols; i++) {
+    for (let j = 0; j < rows; j++) {
+      if (r() > warm) continue;
+      const c = r() < 0.75 ? [255, 196, 120] : r() < 0.5 ? [180, 220, 255] : [255, 150, 210];
+      ctx.fillStyle = rgba(c, 0.35 + r() * 0.5);
+      ctx.fillRect(x + i * cw + cw * 0.25, y + j * rh + rh * 0.25, cw * 0.5, rh * 0.45);
+    }
+  }
+}
+
+// ─── the scenes ────────────────────────────────────────────────────────────
+
+const SCENES = {
+  // A village square at dusk under a banyan tree.
+  chaupal: {
+    light: [255, 186, 120],
+    tint: [255, 168, 104],
+    ambient: 0.45,
+    style: { pagdi: 0.5, topi: 0.15, cap: 0.02, elder: 0.3, kid: 0.14, props: { chai: 0.2, phone: 0.1 } },
+    seats: [
+      { x: 0.1, y: 0.655, s: 0.17, pose: 'bench', elder: true, head: 'pagdi', woman: false },
+      { x: 0.2, y: 0.655, s: 0.17, pose: 'bench', prop: 'chai' },
+      { x: 0.34, y: 0.75, s: 0.16, pose: 'ground' },
+      { x: 0.43, y: 0.77, s: 0.13, pose: 'ground', kid: true },
+      { x: 0.6, y: 0.75, s: 0.16, pose: 'ground', woman: true },
+      { x: 0.69, y: 0.76, s: 0.17, pose: 'ground', prop: 'phone' },
+      { x: 0.8, y: 0.74, s: 0.17, pose: 'ground', elder: true },
+      { x: 0.9, y: 0.75, s: 0.15, pose: 'ground', kid: true },
+      { kind: 'dog', x: 0.27, y: 0.86, s: 0.16, layer: 'back' },
+      { x: 0.07, y: 1.06, s: 0.5, sw: 1.8, pose: 'ground', layer: 'front', view: 'back', head: 'pagdi' },
+      { x: 0.21, y: 1.1, s: 0.46, sw: 1.8, pose: 'ground', layer: 'front', view: 'back', woman: true },
+      { x: 0.8, y: 1.1, s: 0.46, sw: 1.8, pose: 'ground', layer: 'front', view: 'back', kid: false },
+      { x: 0.94, y: 1.06, s: 0.5, sw: 1.8, pose: 'ground', layer: 'front', view: 'back', woman: true },
+    ],
+    build(c, w, h, r) {
+      const hz = h * 0.6;
+      c.fillStyle = vgrad(c, 0, hz, [[0, '#0b1533'], [0.45, '#2c2d5c'], [0.78, '#a5524a'], [1, '#f0a35c']]);
+      c.fillRect(0, 0, w, hz + 2);
+      stars(c, w, h, r, 70, 0.3);
+      // the moon, a thin crescent
+      glow(c, w * 0.84, h * 0.13, h * 0.09, [255, 230, 190], 0.35);
+      c.fillStyle = '#fbe9c8';
+      c.beginPath();
+      c.arc(w * 0.84, h * 0.13, h * 0.028, 0, TAU);
+      c.fill();
+      c.fillStyle = '#18214a';
+      c.beginPath();
+      c.arc(w * 0.848, h * 0.122, h * 0.026, 0, TAU);
+      c.fill();
+      // far trees on the horizon
+      c.fillStyle = '#1d1a2b';
+      c.beginPath();
+      c.moveTo(0, hz);
+      for (let x = 0; x <= w; x += w / 40) c.lineTo(x, hz - h * (0.02 + r() * 0.035));
+      c.lineTo(w, hz + 4);
+      c.lineTo(0, hz + 4);
+      c.fill();
+      // ground
+      c.fillStyle = vgrad(c, hz, h, [[0, '#5d3f28'], [0.5, '#3b2616'], [1, '#22150c']]);
+      c.fillRect(0, hz, w, h - hz);
+      // mud house with a tiled roof, door lit from inside
+      const hx0 = -w * 0.02, hx1 = w * 0.33, hTop = h * 0.42, hBase = h * 0.66;
+      c.fillStyle = '#6e4a32';
+      c.fillRect(hx0, hTop, hx1 - hx0, hBase - hTop);
+      c.fillStyle = 'rgba(255,220,170,0.08)';
+      for (let i = 0; i < 40; i++) c.fillRect(hx0 + r() * (hx1 - hx0), hTop + r() * (hBase - hTop), 3 + r() * 10, 2);
+      c.fillStyle = '#4a2318';
+      c.beginPath();
+      c.moveTo(hx0 - w * 0.02, hTop + 4);
+      c.lineTo(hx0 + w * 0.06, h * 0.33);
+      c.lineTo(hx1 - w * 0.04, h * 0.33);
+      c.lineTo(hx1 + w * 0.03, hTop + 4);
+      c.closePath();
+      c.fill();
+      c.strokeStyle = 'rgba(20,8,4,0.6)';
+      c.lineWidth = 1;
+      for (let x = hx0; x < hx1 + w * 0.02; x += w * 0.012) {
+        c.beginPath();
+        c.moveTo(x, hTop + 2);
+        c.lineTo(x + w * 0.02, h * 0.335);
+        c.stroke();
+      }
+      c.fillStyle = '#2a120a';
+      c.fillRect(w * 0.15, h * 0.49, w * 0.07, h * 0.17);
+      c.fillStyle = '#20130c';
+      c.fillRect(w * 0.04, h * 0.47, w * 0.05, h * 0.06);
+      // clay pots by the wall
+      for (const [px, py, pr] of [[0.29, 0.645, 0.022], [0.315, 0.65, 0.018], [0.3, 0.615, 0.016]]) {
+        c.fillStyle = '#8a4a2c';
+        c.beginPath();
+        c.ellipse(w * px, h * py, h * pr * 1.1, h * pr, 0, 0, TAU);
+        c.fill();
+        c.fillStyle = 'rgba(255,200,150,0.15)';
+        c.beginPath();
+        c.ellipse(w * px - h * pr * 0.4, h * py - h * pr * 0.4, h * pr * 0.35, h * pr * 0.25, 0, 0, TAU);
+        c.fill();
+      }
+      // thatched hut on the right
+      c.fillStyle = '#5d3f2a';
+      c.fillRect(w * 0.86, h * 0.47, w * 0.16, h * 0.19);
+      c.fillStyle = '#6b5530';
+      c.beginPath();
+      c.moveTo(w * 0.83, h * 0.48);
+      c.quadraticCurveTo(w * 0.93, h * 0.33, w * 1.04, h * 0.48);
+      c.closePath();
+      c.fill();
+      c.strokeStyle = 'rgba(40,28,12,0.7)';
+      for (let i = 0; i < 40; i++) {
+        const x = w * (0.84 + r() * 0.19);
+        c.beginPath();
+        c.moveTo(x, h * 0.48);
+        c.lineTo(x + (r() - 0.5) * 8, h * (0.4 + r() * 0.05));
+        c.stroke();
+      }
+      // a bicycle leaning on the hut
+      c.strokeStyle = '#151210';
+      c.lineWidth = Math.max(1.5, h * 0.004);
+      const bx = w * 0.88, by = h * 0.635, br = h * 0.032;
+      c.beginPath();
+      c.arc(bx, by, br, 0, TAU);
+      c.arc(bx + br * 3.2, by, br, 0, TAU);
+      c.stroke();
+      c.beginPath();
+      c.moveTo(bx, by);
+      c.lineTo(bx + br * 1.4, by - br * 1.5);
+      c.lineTo(bx + br * 2.6, by - br * 1.5);
+      c.lineTo(bx + br * 3.2, by);
+      c.moveTo(bx + br * 1.4, by - br * 1.5);
+      c.lineTo(bx + br * 1.6, by);
+      c.lineTo(bx + br * 2.6, by - br * 1.5);
+      c.stroke();
+      // the banyan: thick trunk, spreading canopy, hanging roots
+      c.fillStyle = '#2a1d14';
+      c.beginPath();
+      c.moveTo(w * 0.66, h * 0.69);
+      c.bezierCurveTo(w * 0.69, h * 0.5, w * 0.66, h * 0.4, w * 0.62, h * 0.24);
+      c.lineTo(w * 0.76, h * 0.24);
+      c.bezierCurveTo(w * 0.73, h * 0.4, w * 0.72, h * 0.52, w * 0.75, h * 0.69);
+      c.closePath();
+      c.fill();
+      c.strokeStyle = '#2a1d14';
+      c.lineWidth = h * 0.025;
+      c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(w * 0.69, h * 0.3);
+      c.quadraticCurveTo(w * 0.58, h * 0.22, w * 0.46, h * 0.18);
+      c.moveTo(w * 0.71, h * 0.28);
+      c.quadraticCurveTo(w * 0.85, h * 0.2, w * 0.98, h * 0.2);
+      c.stroke();
+      c.strokeStyle = 'rgba(44,32,22,0.8)';
+      c.lineWidth = 1;
+      for (let i = 0; i < 46; i++) {
+        const x = w * (0.42 + r() * 0.6);
+        const y0 = h * (0.17 + r() * 0.08);
+        c.beginPath();
+        c.moveTo(x, y0);
+        c.quadraticCurveTo(x + (r() - 0.5) * 6, y0 + h * 0.1, x + (r() - 0.5) * 4, y0 + h * (0.1 + r() * 0.3));
+        c.stroke();
+      }
+      // canopy: clusters of small leaves, darker inside, lit at the edges by the sky
+      const M = Math.max(w, h);
+      for (let i = 0; i < 70; i++) {
+        const cx = w * (0.4 + r() * 0.66);
+        const cy = h * (-0.06 + r() * 0.29) * (1 - 0.25 * Math.abs(cx / w - 0.7));
+        const cr = M * (0.03 + r() * 0.04);
+        c.fillStyle = '#0a140d';
+        c.beginPath();
+        c.arc(cx, cy, cr * 0.8, 0, TAU);
+        c.fill();
+        for (let j = 0; j < 26; j++) {
+          const a = r() * TAU, d = Math.sqrt(r()) * cr;
+          const lx = cx + Math.cos(a) * d, ly = cy + Math.sin(a) * d * 0.8;
+          const top = ly < cy - cr * 0.3;
+          c.fillStyle = top ? (r() < 0.5 ? '#1d3322' : '#243c26') : r() < 0.5 ? '#0e1b11' : '#13241a';
+          c.beginPath();
+          c.ellipse(lx, ly, M * (0.006 + r() * 0.006), M * (0.004 + r() * 0.004), r() * TAU, 0, TAU);
+          c.fill();
+        }
+      }
+      // a durrie on the ground, red and indigo stripes
+      c.save();
+      c.beginPath();
+      c.moveTo(w * 0.16, h * 0.7);
+      c.lineTo(w * 0.95, h * 0.7);
+      c.lineTo(w * 1.08, h * 0.88);
+      c.lineTo(w * 0.04, h * 0.88);
+      c.closePath();
+      c.clip();
+      const bands = ['#7d2230', '#2b2f6b', '#b88a2a', '#7d2230', '#1f5a52'];
+      for (let i = 0; i < 18; i++) {
+        c.fillStyle = bands[i % bands.length];
+        c.fillRect(0, h * (0.7 + i * 0.01), w, h * 0.01);
+      }
+      c.fillStyle = 'rgba(10,6,12,0.35)';
+      c.fillRect(0, h * 0.7, w, h * 0.2);
+      c.restore();
+      // the charpai with the elders
+      charpai(c, w * 0.035, h * 0.655, w * 0.23, h * 0.028, 0.8);
+    },
+    animate(c, w, h, t, level, st) {
+      bulbString(c, wire({ x: w * 0.12, y: h * 0.4 }, { x: w * 0.66, y: h * 0.33 }, h * 0.06, 14), t, level, [[255, 196, 110], [255, 150, 90], [255, 220, 150]], h * 0.008);
+      bulbString(c, wire({ x: w * 0.72, y: h * 0.33 }, { x: w * 1.02, y: h * 0.44 }, h * 0.04, 8), t, level, [[255, 196, 110], [255, 120, 140]], h * 0.008, 2);
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      // doorway firelight
+      const f = 0.75 + 0.25 * Math.sin(t * 9.1) * Math.sin(t * 3.7);
+      glow(c, w * 0.185, h * 0.6, h * 0.12, [255, 140, 60], 0.35 * f);
+      c.fillStyle = rgba([255, 150, 70], 0.55 * f);
+      c.fillRect(w * 0.155, h * 0.495, w * 0.06, h * 0.16);
+      // the lantern
+      const lx = w * 0.345, ly = h * 0.69;
+      glow(c, lx, ly, h * (0.16 + level * 0.06), [255, 190, 110], 0.4 * f + level * 0.2);
+      c.restore();
+      c.fillStyle = '#2b2622';
+      c.fillRect(lx - h * 0.014, ly + h * 0.012, h * 0.028, h * 0.008);
+      c.fillRect(lx - h * 0.006, ly - h * 0.032, h * 0.012, h * 0.008);
+      c.strokeStyle = '#2b2622';
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.arc(lx, ly - h * 0.034, h * 0.012, Math.PI, TAU);
+      c.stroke();
+      c.fillStyle = rgba([255, 214, 150], 0.85);
+      c.beginPath();
+      c.ellipse(lx, ly - h * 0.004, h * 0.012, h * 0.02, 0, 0, TAU);
+      c.fill();
+      // fireflies
+      st.flies ??= Array.from({ length: 28 }, (_, i) => ({ x: Math.random(), y: 0.3 + Math.random() * 0.4, p: Math.random() * TAU, s: 0.5 + Math.random() }));
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      for (const fl of st.flies) {
+        const x = (fl.x + 0.03 * Math.sin(t * 0.4 * fl.s + fl.p)) * w;
+        const y = (fl.y + 0.025 * Math.cos(t * 0.5 * fl.s + fl.p * 2)) * h;
+        const a = Math.max(0, Math.sin(t * 1.7 * fl.s + fl.p)) * (0.6 + level);
+        glow(c, x, y, h * 0.012, [200, 255, 120], 0.5 * a);
+      }
+      c.restore();
+    },
+  },
+
+};
+
+// ─── the stage that holds a scene ──────────────────────────────────────────
+
+export class SceneStage {
+  constructor() {
+    this.id = 'chaupal';
+    this.w = 0;
+    this.h = 0;
+    this.static = null;
+    this.dirty = true;
+    this.state = {};
+    this.audience = null;
+    this.audienceOn = true;
+    this.back = null;
+    this.front = null;
+    if (typeof document !== 'undefined' && document.fonts?.load) {
+      Promise.all([
+        document.fonts.load(`700 40px "Tiro Devanagari Hindi"`, 'वाह पान ढाबा'),
+        document.fonts.load(`700 40px "Space Grotesk"`, 'BAR'),
+      ]).then(() => { this.dirty = true; }).catch(() => {});
+    }
+    this.set(this.id);
+  }
+
+  get def() { return SCENES[this.id] ?? null; }
+  get drawn() { return !!SCENES[this.id]; } // scenes painted here (not camera or studio)
+  get tint() { return this.def?.tint ?? null; }
+
+  set(id) {
+    if (!SCENE_LIST.some((s) => s.id === id)) id = 'natural';
+    this.id = id;
+    this.dirty = true;
+    this.state = {};
+    const d = this.def;
+    this.audience = d ? new Audience(d.seats.map((s) => ({ layer: 'back', view: 'front', ...s })), { seed: id.length * 977 + id.charCodeAt(0), style: d.style, light: d.light }) : null;
+    if (this.w) this.audience?.layout(this.w, this.h);
+    return id;
+  }
+
+  resize(w, h) {
+    this.w = Math.round(w);
+    this.h = Math.round(h);
+    this.dirty = true;
+    this.audience?.layout(this.w, this.h);
+  }
+
+  hit(v, now) {
+    if (!this.def) return;
+    this.audience?.hit(v, now);
+    this.def.onHit?.(this.state, v, this.w, this.h);
+  }
+
+  update(now, dt, opts) {
+    this.audience?.update(now, dt, opts);
+  }
+
+  // Sound cues for the crowd (applause, whistles), taken once.
+  takeEvents() {
+    if (!this.audience || !this.audienceOn) return [];
+    const e = this.audience.events;
+    this.audience.events = [];
+    return e;
+  }
+
+  build() {
+    const d = this.def;
+    const { w, h } = this;
+    if (!d || !w || !h) return;
+    const raw = makeCanvas(w, h);
+    const c = raw.getContext('2d');
+    d.build(c, w, h, makeRng(this.id.length * 131 + 7));
+    // soften it a little, like a lens focused on you
+    const soft = makeCanvas(w, h);
+    const sc = soft.getContext('2d');
+    if ('filter' in sc) {
+      sc.filter = `blur(${Math.max(0.6, w / 1100).toFixed(2)}px)`;
+      sc.drawImage(raw, 0, 0);
+      sc.filter = 'none';
+    } else sc.drawImage(raw, 0, 0);
+    this.static = soft;
+    this.dirty = false;
+  }
+
+  // Crowd layers are drawn at half size on big screens: four times less
+  // work, and the upscale gives them the softness of being out of focus.
+  layer(name) {
+    const k = this.w > 900 ? 0.5 : 1;
+    const lw = Math.max(1, Math.round(this.w * k));
+    const lh = Math.max(1, Math.round(this.h * k));
+    let c = this[name];
+    if (!c || c.width !== lw || c.height !== lh) {
+      c = makeCanvas(lw, lh);
+      this[name] = c;
+    }
+    c.k = k;
+    return c;
+  }
+
+  // Draw the crowd of one layer into its own canvas, light it from the stage,
+  // then lay it onto ctx slightly out of focus.
+  drawCrowd(ctx, name, info, blurPx) {
+    const a = this.audience;
+    if (!a || !this.audienceOn) return;
+    const { w, h } = this;
+    const lc = this.layer(name);
+    const c = lc.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalCompositeOperation = 'source-over';
+    c.clearRect(0, 0, lc.width, lc.height);
+    c.setTransform(lc.k, 0, 0, lc.k, 0, 0);
+    const lx = w / 2;
+    const ly = h * 0.42;
+    const list = a.draw(c, name, lx, ly, info.now);
+    if (!list.length) return;
+    c.globalCompositeOperation = 'source-atop';
+    const g = c.createRadialGradient(lx, ly, 0, lx, ly, Math.max(w, h) * 0.8);
+    const L = this.def.light;
+    const dark = name === 'front' ? 0.28 : 0; // nearest the camera, furthest from the light
+    g.addColorStop(0, rgba(L, 0.18 + info.level * 0.25));
+    g.addColorStop(0.45, `rgba(0,0,0,${0.12 + dark + this.def.ambient * 0.2})`);
+    g.addColorStop(1, `rgba(0,0,0,${Math.min(0.92, 0.35 + dark + this.def.ambient * 0.35)})`);
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h);
+    c.globalCompositeOperation = 'source-over';
+    a.drawLights(c, name, lx, ly, info.now);
+    ctx.save();
+    if (blurPx && 'filter' in ctx) ctx.filter = `blur(${blurPx.toFixed(2)}px)`;
+    ctx.drawImage(lc, 0, 0, w, h);
+    ctx.restore();
+    if ('filter' in ctx) ctx.filter = 'none';
+  }
+
+  // Everything behind you.
+  drawBack(ctx, info) {
+    const d = this.def;
+    if (!d) return false;
+    if (this.dirty || !this.static) this.build();
+    ctx.drawImage(this.static, 0, 0, this.w, this.h);
+    d.animate(ctx, this.w, this.h, info.now / 1000, info.level ?? 0, this.state);
+    this.drawCrowd(ctx, 'back', info, 0);
+    return true;
+  }
+
+  // The people between you and the camera, and what they say.
+  drawFront(ctx, info) {
+    if (!this.def) return;
+    this.drawCrowd(ctx, 'front', info, Math.max(1, this.w / 800));
+  }
+
+  drawBubbles(ctx, now) {
+    if (this.audienceOn) this.audience?.drawBubbles(ctx, now);
+  }
+
+  // Until the cut-out is ready, the scene's light falls over the camera image.
+  drawAmbience(ctx, info) {
+    const d = this.def;
+    if (!d) return;
+    const { w, h } = this;
+    ctx.save();
+    ctx.globalCompositeOperation = 'soft-light';
+    ctx.fillStyle = rgba(d.tint, 0.55);
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = vgrad(ctx, 0, h, [[0, 'rgba(0,0,0,0.35)'], [0.5, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,0.4)']]);
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+    bulbString(ctx, wire({ x: -10, y: h * 0.05 }, { x: w + 10, y: h * 0.06 }, h * 0.07, 18), info.now / 1000, info.level ?? 0, [[255, 196, 110], [255, 150, 90], [255, 220, 150]], h * 0.009);
+  }
+}
