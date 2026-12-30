@@ -338,7 +338,7 @@ function processHands(hands, now) {
   }
   for (const id of pinchers.keys()) if (!hands.some((h) => h.id === id)) { pinchers.delete(id); grabs.delete(id); endBend(id); }
 
-  if (state.mode === 'free') freeGestures(hands, now);
+  if (state.mode === 'free') { freeGestures(hands, now); clearGesture(hands, now); }
   else if (state.mode === 'guitar') guitarGestures(hands, now);
 
   // fingertips -> plucks
@@ -653,6 +653,7 @@ function frame() {
     theka: thekaView,
     framing: state.format === 'vertical' && state.w > state.h ? state.stage : null,
     loop: looper.mode === 'idle' ? null : { mode: looper.mode, progress: looper.progress(now) },
+    clearProgress: clearHold.k > 0.04 && state.input === 'camera' ? clearHold : null,
   });
   recorder.frame();
   updateHud(now);
@@ -772,10 +773,45 @@ async function share() {
   }
 }
 
+/** Snap every string you made, whatever mode you are in. */
 function clearAll() {
-  if (state.mode === 'guitar') { audio.dampAll(60); return; }
-  for (const s of state.strings) audio.remove(s.id);
+  const now = performance.now();
+  if (state.mode === 'guitar') audio.dampAll(60);
+  if (!state.strings.length) { if (state.mode !== 'guitar') toast('No strings to clear'); return; }
+  state.strings.forEach((s, i) => {
+    setTimeout(() => {
+      audio.pluck(s.id, s.freq * 1.02, { velocity: 0.5, position: 0.5 });
+      audio.damp(s.id, 260);
+      if (state.mode === 'free') renderer.snap(s, performance.now());
+      setTimeout(() => audio.remove(s.id), 500);
+    }, i * 45);
+  });
   state.strings = [];
+  grabs.clear();
+  for (const id of [...bends.keys()]) bends.delete(id);
+  toast('All strings cleared');
+  void now;
+}
+
+/**
+ * Hold both hands up, open and still, for a moment to clear all strings.
+ * Returns progress 0..1 for the rings drawn around the palms.
+ */
+const clearHold = { since: 0, points: null, k: 0 };
+function clearGesture(hands, now) {
+  const ok = state.mode === 'free' && state.strings.length > 0 && hands.length === 2 &&
+    hands.every((h) => !h.pinch.pinching && countFingers(h.landmarks) >= 5) &&
+    hands.every((h) => {
+      const prev = tips.get(`${h.id}:palm`);
+      const still = !prev || dist(prev.p, h.landmarks[9]) / Math.max(1e-3, (now - prev.t) / 1000) < Math.hypot(state.w, state.h) * 0.25;
+      tips.set(`${h.id}:palm`, { p: { ...h.landmarks[9] }, t: now });
+      return still;
+    });
+  if (!ok) { clearHold.since = 0; clearHold.k = 0; return; }
+  if (!clearHold.since) clearHold.since = now;
+  clearHold.k = Math.min(1, (now - clearHold.since) / 1300);
+  clearHold.points = hands.map((h) => h.landmarks[9]);
+  if (clearHold.k >= 1) { clearAll(); clearHold.since = 0; clearHold.k = 0; }
 }
 
 function strumAll() {
