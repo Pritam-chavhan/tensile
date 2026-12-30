@@ -18,6 +18,7 @@ export const SCENE_LIST = [
   { id: 'paan', label: 'Paan shop', deva: 'पान की दुकान' },
   { id: 'dhaba', label: 'Highway dhaba', deva: 'हाईवे ढाबा' },
   { id: 'bar', label: 'Local bar', deva: 'बार' },
+  { id: 'diwali', label: 'Diwali rooftop', deva: 'छत पर दिवाली' },
   { id: 'studio', label: 'Neon studio', deva: '' },
 ];
 
@@ -923,7 +924,197 @@ const SCENES = {
     },
   },
 
+  // A rooftop on Diwali night: diyas, a star lantern, fireworks.
+  diwali: {
+    light: [255, 200, 130],
+    tint: [255, 190, 140],
+    ambient: 0.5,
+    style: { pagdi: 0.08, topi: 0.06, cap: 0.05, woman: 0.45, elder: 0.22, kid: 0.25, props: { sparkler: 0.25, phone: 0.15 } },
+    seats: [
+      { x: 0.09, y: 0.83, s: 0.17, pose: 'ground', elder: true, woman: true, head: 'dupatta' },
+      { x: 0.19, y: 0.84, s: 0.17, pose: 'ground', prop: 'phone', woman: false },
+      { x: 0.3, y: 0.86, s: 0.13, pose: 'ground', kid: true, prop: 'sparkler' },
+      { x: 0.7, y: 0.86, s: 0.13, pose: 'ground', kid: true, prop: 'sparkler' },
+      { x: 0.8, y: 0.84, s: 0.17, pose: 'ground', woman: true },
+      { x: 0.91, y: 0.83, s: 0.17, pose: 'ground', woman: false, elder: true },
+      { x: 0.06, y: 1.06, s: 0.5, sw: 1.8, pose: 'ground', layer: 'front', view: 'back', woman: true },
+      { x: 0.2, y: 1.1, s: 0.46, sw: 1.8, pose: 'ground', layer: 'front', view: 'back', kid: true, prop: 'sparkler' },
+      { x: 0.81, y: 1.1, s: 0.46, sw: 1.8, pose: 'ground', layer: 'front', view: 'back', woman: false, prop: 'phone' },
+      { x: 0.95, y: 1.06, s: 0.5, sw: 1.8, pose: 'ground', layer: 'front', view: 'back', woman: true },
+    ],
+    build(c, w, h, r) {
+      const hz = h * 0.62;
+      c.fillStyle = vgrad(c, 0, hz, [[0, '#070618'], [0.7, '#1e1238'], [1, '#43224a']]);
+      c.fillRect(0, 0, w, hz);
+      stars(c, w, h, r, 40, 0.35);
+      // the city: lit windows and fairy lights down the buildings
+      for (let x = -w * 0.02; x < w; ) {
+        const bw = w * (0.05 + r() * 0.09);
+        const top = h * (0.3 + r() * 0.22);
+        c.fillStyle = r() < 0.5 ? '#100c1e' : '#151026';
+        c.fillRect(x, top, bw, hz - top + 4);
+        windows(c, x + 3, top + 5, bw - 6, hz - top - 8, r, 0.5);
+        if (r() < 0.45) {
+          const cc = r() < 0.5 ? [255, 200, 90] : [255, 120, 200];
+          for (let y = top + 4; y < hz; y += 5) {
+            c.fillStyle = rgba(cc, 0.5 + r() * 0.5);
+            c.fillRect(x + 2, y, 1.6, 1.6);
+            c.fillRect(x + bw - 4, y, 1.6, 1.6);
+          }
+        }
+        x += bw + w * 0.004;
+      }
+      // a black water tank and a dish antenna, as every rooftop has
+      c.fillStyle = '#0b0b0e';
+      c.fillRect(w * 0.82, h * 0.44, w * 0.1, h * 0.19);
+      c.beginPath();
+      c.ellipse(w * 0.87, h * 0.44, w * 0.05, h * 0.02, 0, 0, TAU);
+      c.fill();
+      c.strokeStyle = '#1d1d22';
+      for (let i = 1; i < 5; i++) {
+        c.beginPath();
+        c.moveTo(w * 0.82, h * (0.44 + i * 0.035));
+        c.lineTo(w * 0.92, h * (0.44 + i * 0.035));
+        c.stroke();
+      }
+      // a TV antenna on a pole
+      c.strokeStyle = '#121216';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(w * 0.1, h * 0.64);
+      c.lineTo(w * 0.1, h * 0.42);
+      for (let i = 0; i < 5; i++) {
+        c.moveTo(w * 0.1 - h * (0.05 - i * 0.006), h * (0.44 + i * 0.02));
+        c.lineTo(w * 0.1 + h * (0.05 - i * 0.006), h * (0.44 + i * 0.02));
+      }
+      c.stroke();
+      // the parapet wall and the terrace floor
+      c.fillStyle = '#8f8070';
+      c.fillRect(0, h * 0.64, w, h * 0.08);
+      c.fillStyle = '#a99886';
+      c.fillRect(0, h * 0.635, w, h * 0.012);
+      c.fillStyle = vgrad(c, h * 0.72, h, [[0, '#5a4d44'], [1, '#2a221e']]);
+      c.fillRect(0, h * 0.72, w, h * 0.28);
+      // a rangoli on the floor
+      const rx = w * 0.5, ry = h * 0.84;
+      const ring = ['#e53935', '#fbc02d', '#43a047', '#1e88e5', '#ffffff', '#ff7043'];
+      for (let i = 5; i >= 0; i--) {
+        c.fillStyle = ring[i];
+        c.beginPath();
+        for (let k = 0; k < 16; k++) {
+          const a = (k / 16) * TAU;
+          const rr = h * 0.014 * (i + 1) * (k % 2 ? 0.8 : 1);
+          c.lineTo(rx + Math.cos(a) * rr * 2.4, ry + Math.sin(a) * rr * 0.55);
+        }
+        c.closePath();
+        c.fill();
+      }
+      // marigold toran across the top
+      const pts = wire({ x: -10, y: h * 0.02 }, { x: w + 10, y: h * 0.03 }, h * 0.05, 60);
+      pts.forEach((p, i) => {
+        c.fillStyle = i % 2 ? '#f39c12' : '#f7c21b';
+        c.beginPath();
+        c.arc(p.x, p.y, h * 0.011, 0, TAU);
+        c.fill();
+        if (i % 6 === 0) {
+          c.fillStyle = '#2e7d32';
+          c.beginPath();
+          c.ellipse(p.x, p.y + h * 0.03, h * 0.008, h * 0.02, 0, 0, TAU);
+          c.fill();
+        }
+      });
+    },
+    animate(c, w, h, t, level, st) {
+      // diyas along the parapet
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 16; i++) {
+        const x = w * (0.03 + i * 0.063);
+        const y = h * 0.628;
+        const f = 0.8 + 0.2 * Math.sin(t * (8 + (i % 4)) + i * 2.1);
+        glow(c, x, y - h * 0.01, h * (0.05 + level * 0.03), [255, 160, 60], 0.45 * f);
+        c.fillStyle = rgba([255, 230, 160], 0.95);
+        c.beginPath();
+        c.ellipse(x, y - h * 0.012, h * 0.0045, h * 0.011 * f, 0, 0, TAU);
+        c.fill();
+      }
+      c.restore();
+      for (let i = 0; i < 16; i++) {
+        const x = w * (0.03 + i * 0.063);
+        c.fillStyle = '#9a4a24';
+        c.beginPath();
+        c.ellipse(x, h * 0.632, h * 0.012, h * 0.005, 0, 0, Math.PI);
+        c.fill();
+      }
+      // akash kandil, the star lantern
+      const kx = w * 0.2, ky = h * 0.17 + Math.sin(t * 0.8) * h * 0.004;
+      c.strokeStyle = 'rgba(30,20,20,0.8)';
+      c.beginPath();
+      c.moveTo(kx, 0);
+      c.lineTo(kx, ky - h * 0.05);
+      c.stroke();
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      glow(c, kx, ky, h * (0.15 + level * 0.06), [255, 120, 60], 0.4);
+      c.restore();
+      c.fillStyle = '#e8502a';
+      c.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const a = -Math.PI / 2 + (k / 10) * TAU;
+        const rr = k % 2 ? h * 0.022 : h * 0.05;
+        c.lineTo(kx + Math.cos(a) * rr, ky + Math.sin(a) * rr);
+      }
+      c.closePath();
+      c.fill();
+      c.fillStyle = 'rgba(255,230,150,0.7)';
+      c.beginPath();
+      c.arc(kx, ky, h * 0.018, 0, TAU);
+      c.fill();
+      // fireworks: some on their own, more when you hit hard
+      st.fw ??= [];
+      st.nextFw ??= 0;
+      if (t > st.nextFw) {
+        st.nextFw = t + 1.2 + Math.random() * 2.2;
+        fireworkBurst(st, w * (0.15 + Math.random() * 0.7), h * (0.1 + Math.random() * 0.2), 0.6);
+      }
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      for (const p of st.fw) {
+        p.vy += 18 * 0.016;
+        p.vx *= 0.985;
+        p.vy *= 0.985;
+        const ox = p.x, oy = p.y;
+        p.x += p.vx * 0.016 * h * 0.01;
+        p.y += p.vy * 0.016 * h * 0.01;
+        p.life -= 0.011;
+        const a = Math.max(0, p.life);
+        c.strokeStyle = rgba(p.c, a);
+        c.lineWidth = Math.max(1.5, h * 0.003);
+        c.beginPath();
+        c.moveTo(ox - (p.x - ox) * 2, oy - (p.y - oy) * 2);
+        c.lineTo(p.x, p.y);
+        c.stroke();
+        if (p.life > 0.55) glow(c, p.x, p.y, h * 0.014, p.c, 0.35 * a);
+      }
+      c.restore();
+      st.fw = st.fw.filter((p) => p.life > 0);
+    },
+    onHit(st, v, w, h) {
+      if (v > 0.7 && st.fw && st.fw.length < 600) fireworkBurst(st, w * (0.12 + Math.random() * 0.76), h * (0.08 + Math.random() * 0.22), v);
+    },
+  },
 };
+
+function fireworkBurst(st, x, y, power) {
+  const cols = [[255, 90, 90], [255, 210, 90], [120, 255, 160], [120, 180, 255], [255, 120, 255], [255, 255, 255]];
+  const c = cols[Math.floor(Math.random() * cols.length)];
+  const n = 40 + Math.floor(power * 50);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * TAU;
+    const sp = (2.5 + Math.random() * 2.5) * (0.7 + power * 0.6);
+    st.fw.push({ x, y, vx: Math.cos(a) * sp * 6, vy: Math.sin(a) * sp * 6, life: 1, c });
+  }
+}
 
 // ─── the stage that holds a scene ──────────────────────────────────────────
 
