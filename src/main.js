@@ -633,8 +633,9 @@ function boot() {
 /** A few strings behind the splash screen so the first thing you see is the instrument. */
 function seedDemoStrings() {
   const { w, h } = state;
+  // five lengths that land on five different notes of the scale
   const defs = [
-    [0.12, 0.28, 0.4, 0.78], [0.22, 0.16, 0.48, 0.62], [0.58, 0.2, 0.9, 0.36], [0.6, 0.58, 0.92, 0.84], [0.66, 0.12, 0.72, 0.5],
+    [0.1, 0.22, 0.44, 0.82], [0.26, 0.14, 0.52, 0.62], [0.57, 0.22, 0.9, 0.33], [0.64, 0.6, 0.9, 0.72], [0.72, 0.1, 0.76, 0.46],
   ];
   for (const [ax, ay, bx, by] of defs) addString({ x: ax * w, y: ay * h }, { x: bx * w, y: by * h }, { silent: true });
   // gentle idle shimmer
