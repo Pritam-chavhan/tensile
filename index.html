@@ -31,6 +31,13 @@
       <button role="tab" data-mode="guitar" title="Guitar mode (G)">Guitar</button>
     </div>
     <div class="tools">
+      <label class="select" title="Instrument voice (I)">
+        <select id="voice" aria-label="Instrument voice">
+          <option value="guitar">Guitar</option>
+          <option value="harp">Harp</option>
+          <option value="sitar">Sitar</option>
+        </select>
+      </label>
       <label class="select" id="scaleWrap" title="Scale (S)">
         <select id="scale" aria-label="Scale"></select>
       </label>
@@ -42,6 +49,9 @@
       </button>
       <button class="icon" id="clearBtn" title="Clear strings (C)">
         <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><span>Clear</span>
+      </button>
+      <button class="icon loop" id="loopBtn" title="Looper (L): record a phrase, it repeats while you play over it">
+        <svg viewBox="0 0 24 24"><path d="M17 2l3 3-3 3M3 11V9a4 4 0 0 1 4-4h13M7 22l-3-3 3-3M21 13v2a4 4 0 0 1-4 4H4"/></svg><span id="loopLabel">Loop</span>
       </button>
       <div class="rec">
         <button class="record" id="recBtn" title="Record a clip with sound (R)"><span class="dot"></span><span id="recLabel">Record</span></button>
@@ -89,6 +99,7 @@
             <li><b>Play:</b> swipe any fingertip through a string. Faster is louder and brighter.</li>
             <li><b>Pitch:</b> longer strings are lower, like a real string.</li>
             <li><b>Move or retune:</b> pinch a glowing end and drag it.</li>
+            <li><b>Bend:</b> pinch a string in the middle and pull it sideways. It sounds, and the pitch rises as you stretch it.</li>
             <li><b>Remove:</b> drag an end into the circle that appears.</li>
           </ul>
         </div>
@@ -98,6 +109,10 @@
             <li><b>Chord hand</b> (left side of the screen): hold up 1 to 5 fingers for G, C, D, Em, Am. A fist mutes.</li>
             <li><b>Strum hand:</b> sweep through the six strings, down or up.</li>
           </ul>
+          <h3>Looper</h3>
+          <ul>
+            <li>Press <b>Loop</b> to record, press again to repeat what you played and keep adding layers, a third time to clear.</li>
+          </ul>
           <h3>Mouse and touch</h3>
           <ul>
             <li>Drag on empty space to make a string (on touch, hold first).</li>
@@ -105,7 +120,7 @@
           </ul>
         </div>
       </div>
-      <p class="keys"><kbd>G</kbd> mode <kbd>S</kbd> scale <kbd>B</kbd> blueprint <kbd>R</kbd> record <kbd>Z</kbd> undo <kbd>C</kbd> clear <kbd>Space</kbd> strum <kbd>1</kbd>–<kbd>5</kbd> chords <kbd>F</kbd> full screen</p>
+      <p class="keys"><kbd>G</kbd> mode <kbd>I</kbd> instrument <kbd>S</kbd> scale <kbd>L</kbd> loop <kbd>B</kbd> blueprint <kbd>R</kbd> record <kbd>Z</kbd> undo <kbd>C</kbd> clear <kbd>Space</kbd> strum <kbd>1</kbd>–<kbd>5</kbd> chords <kbd>F</kbd> full screen</p>
     </div>
   </section>
 

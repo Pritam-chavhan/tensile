@@ -123,6 +123,19 @@ body.splashing .bar.top > * { pointer-events: none; }
 .recfmt button { border: 0; background: transparent; padding: 4px 9px; border-radius: 999px; font-size: 12px; color: var(--muted); }
 .recfmt button.on { background: rgba(255, 255, 255, 0.15); color: var(--ink); }
 
+/* ---------- looper ---------- */
+.loop { position: relative; overflow: hidden; }
+.loop::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: conic-gradient(rgba(120, 230, 200, 0.35) calc(var(--p, 0) * 1turn), transparent 0);
+  opacity: 0; transition: opacity 0.2s;
+}
+.loop.rec { background: rgba(255, 60, 90, 0.22); border-color: rgba(255, 110, 130, 0.7); }
+.loop.rec svg { animation: blink 1s infinite; }
+.loop.play { border-color: rgba(120, 230, 200, 0.7); }
+.loop.play::before { opacity: 1; }
+.loop > * { position: relative; }
+
 /* ---------- hint, stats, toast ---------- */
 .hint {
   position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%);
