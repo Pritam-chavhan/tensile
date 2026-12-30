@@ -5,8 +5,10 @@
 
 import { HandSmoother } from './oneEuro.js';
 
-const VISION_VERSION = '1.5.0';
-const VISION_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VISION_VERSION}`;
+// Pinned versions, newest first: if the CDN or a new release misbehaves we
+// quietly fall back to the previous one instead of leaving the user stuck.
+const VISION_VERSIONS = ['1.5.0', '1.4.0'];
+const visionUrl = (v) => `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${v}`;
 const MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 
@@ -33,8 +35,25 @@ export class HandTracker {
     await this.video.play();
 
     onStatus('Loading hand tracking…');
-    const { FilesetResolver, HandLandmarker } = await import(`${VISION_URL}/vision_bundle.mjs`);
-    const fileset = await FilesetResolver.forVisionTasks(`${VISION_URL}/wasm`);
+    let lastErr;
+    for (const version of VISION_VERSIONS) {
+      try {
+        this.landmarker = await this.load(version);
+        this.version = version;
+        break;
+      } catch (err) {
+        lastErr = err;
+        console.warn(`tasks-vision ${version} failed, trying the next one`, err);
+      }
+    }
+    if (!this.landmarker) throw lastErr;
+    onStatus('');
+  }
+
+  async load(version) {
+    const url = visionUrl(version);
+    const { FilesetResolver, HandLandmarker } = await import(`${url}/vision_bundle.mjs`);
+    const fileset = await FilesetResolver.forVisionTasks(`${url}/wasm`);
     const make = (delegate) =>
       HandLandmarker.createFromOptions(fileset, {
         baseOptions: { modelAssetPath: MODEL_URL, delegate },
@@ -45,12 +64,12 @@ export class HandTracker {
         minTrackingConfidence: 0.5,
       });
     try {
-      this.landmarker = await make('GPU');
+      this.delegate = 'GPU';
+      return await make('GPU');
     } catch {
       this.delegate = 'CPU';
-      this.landmarker = await make('CPU');
+      return await make('CPU');
     }
-    onStatus('');
   }
 
   get ready() {
