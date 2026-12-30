@@ -1,8 +1,11 @@
 // Main-thread side of the audio: loads the string worklet and builds the
-// signal chain  strings -> body -> (dry + reverb) -> limiter -> speakers.
+// signal chain  strings -> body -> bus -> (dry + reverb) -> limiter -> speakers.
+// The tabla joins at the bus (a drum has its own body).
 //
 // A recording tap and an analyser hang off the end so the recorder and the
 // visuals hear exactly what the player hears.
+
+import { TablaSynth } from './drums.js';
 
 export class AudioEngine {
   constructor() {
@@ -61,8 +64,11 @@ export class AudioEngine {
     limiter.attack.value = 0.002;
     limiter.release.value = 0.18;
 
-    last.connect(dry).connect(limiter);
-    last.connect(reverb).connect(wet).connect(limiter);
+    const bus = ctx.createGain();
+    last.connect(bus);
+    bus.connect(dry).connect(limiter);
+    bus.connect(reverb).connect(wet).connect(limiter);
+    this.tabla = new TablaSynth(ctx, bus);
 
     const out = ctx.createGain();
     out.gain.value = 0.95;
