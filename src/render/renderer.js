@@ -63,12 +63,22 @@ export class Renderer {
     if (this.flashes.length > 6) this.flashes.shift();
   }
 
+  /** Fine sparks shed by a fast-moving fingertip. */
+  sparkle(x, y, color, speed) {
+    const n = Math.min(3, Math.floor(speed * 1.5));
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * TAU;
+      const v = 20 + Math.random() * 60;
+      this.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 20, life: 0, max: 0.35 + Math.random() * 0.45, r: 0.5 + Math.random() * 1.1, color });
+    }
+  }
+
   trail(key, p, now, color) {
     let t = this.trails.get(key);
     if (!t) { t = { pts: [], color }; this.trails.set(key, t); }
     t.pts.push({ x: p.x, y: p.y, t: now });
     t.color = color;
-    while (t.pts.length && now - t.pts[0].t > 260) t.pts.shift();
+    while (t.pts.length && now - t.pts[0].t > 340) t.pts.shift();
   }
 
   // ---------------------------------------------------------------- frame
@@ -98,7 +108,7 @@ export class Renderer {
     ctx.restore();
     // age trails
     for (const [k, t] of this.trails) {
-      while (t.pts.length && now - t.pts[0].t > 260) t.pts.shift();
+      while (t.pts.length && now - t.pts[0].t > 340) t.pts.shift();
       if (!t.pts.length) this.trails.delete(k);
     }
   }
@@ -563,6 +573,16 @@ export class Renderer {
     for (const hand of scene.hands || []) {
       const lm = hand.landmarks;
       const c = HAND_COLORS[hand.colorIndex ?? 0];
+      // a soft aura around the palm, so the hand reads as "live"
+      const pc = lm[9];
+      const pr = Math.hypot(lm[0].x - lm[9].x, lm[0].y - lm[9].y) * 1.5;
+      ctx.globalCompositeOperation = 'lighter';
+      const ag = ctx.createRadialGradient(pc.x, pc.y, 0, pc.x, pc.y, pr);
+      ag.addColorStop(0, rgba(c, 0.14));
+      ag.addColorStop(1, rgba(c, 0));
+      ctx.fillStyle = ag;
+      ctx.beginPath(); ctx.arc(pc.x, pc.y, pr, 0, TAU); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
       ctx.strokeStyle = 'rgba(255,255,255,0.22)';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
