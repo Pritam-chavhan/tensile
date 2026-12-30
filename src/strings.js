@@ -129,7 +129,7 @@ export class PluckDetector {
         this.last.set(k, now);
         // which way the finger crossed, so the drawn string swings the right way
         const cross = (s.b.x - s.a.x) * (p.curr.y - p.prev.y) - (s.b.y - s.a.y) * (p.curr.x - p.prev.x);
-        const velocity = Math.min(1, Math.max(0.06, Math.pow((speed - this.minSpeed) / 2.4, 0.75)));
+        const velocity = Math.min(1, Math.max(0.06, Math.pow((speed - this.minSpeed) / 3.2, 0.75)));
         hits.push({ string: s, key: p.key, t: hit.t, u: hit.u, speed, velocity, dir: cross > 0 ? 1 : -1, dt: p.dt });
       }
     }
