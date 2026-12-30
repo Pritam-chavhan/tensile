@@ -50,7 +50,7 @@ export class HandTracker {
     onStatus('');
   }
 
-  async load(version) {
+  async load(version, only = null) {
     const url = visionUrl(version);
     const { FilesetResolver, HandLandmarker } = await import(`${url}/vision_bundle.mjs`);
     const fileset = await FilesetResolver.forVisionTasks(`${url}/wasm`);
@@ -63,12 +63,33 @@ export class HandTracker {
         minHandPresenceConfidence: 0.5,
         minTrackingConfidence: 0.5,
       });
+    if (only) {
+      this.delegate = only;
+      return make(only);
+    }
     try {
       this.delegate = 'GPU';
       return await make('GPU');
     } catch {
       this.delegate = 'CPU';
       return await make('CPU');
+    }
+  }
+
+  /**
+   * Some machines create a GPU landmarker fine but fail on the first frame
+   * (no WebGL, blocked drivers). Swap to the CPU build once and carry on.
+   */
+  async fallBackToCpu() {
+    if (this.switching || this.delegate === 'CPU') return;
+    this.switching = true;
+    try {
+      const old = this.landmarker;
+      this.landmarker = null;
+      this.landmarker = await this.load(this.version ?? VISION_VERSIONS[0], 'CPU');
+      old?.close?.();
+    } finally {
+      this.switching = false;
     }
   }
 
@@ -91,7 +112,14 @@ export class HandTracker {
     if (v.currentTime === this.lastVideoTime) return null;
     this.lastVideoTime = v.currentTime;
     const t0 = performance.now();
-    const res = this.landmarker.detectForVideo(v, nowMs);
+    let res;
+    try {
+      res = this.landmarker.detectForVideo(v, nowMs);
+    } catch (err) {
+      console.warn('hand tracking failed on', this.delegate, err);
+      this.fallBackToCpu();
+      return null;
+    }
     this.inferMs = this.inferMs * 0.85 + (performance.now() - t0) * 0.15;
 
     const raw = (res.landmarks || []).map((lm, i) => ({
