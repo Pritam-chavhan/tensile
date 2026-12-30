@@ -12,6 +12,7 @@ import {
 } from './music.js';
 import { Recorder, download } from './recorder.js';
 import { encodeShare, decodeShare } from './share.js';
+import { Looper } from './looper.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('stage');
@@ -19,10 +20,12 @@ const renderer = new Renderer(canvas);
 const audio = new AudioEngine();
 const tracker = new HandTracker();
 const plucks = new PluckDetector();
+const looper = new Looper();
 
 const state = {
   mode: 'free', // 'free' | 'guitar'
   scale: 'hirajoshi',
+  voice: 'guitar',
   blueprint: false,
   input: null, // 'camera' | 'pointer'
   strings: [],
@@ -122,15 +125,44 @@ const activeStrings = () => (state.mode === 'guitar' ? state.guitar : state.stri
 
 // ---------------------------------------------------------------- sound + light
 
-function play(s, u, velocity, delay = 0, dir = 1, point = null) {
+function play(s, u, velocity, delay = 0, dir = 1, point = null, fromLoop = false) {
   const now = performance.now();
+  if (!fromLoop) looper.record({ id: s.id, u, velocity, dir }, now + delay * 1000);
   const pos = Math.min(0.5, Math.max(0.06, u < 0.5 ? u : 1 - u));
   const m = mid(s.a, s.b);
   const pan = ((m.x / state.w) * 2 - 1) * 0.8;
   audio.pluck(s.id, s.freq, { velocity, position: pos, pan, delay });
   s.pluck(u, velocity, now + delay * 1000, dir);
   const p = point ?? { x: s.a.x + (s.b.x - s.a.x) * u, y: s.a.y + (s.b.y - s.a.y) * u };
-  setTimeout(() => renderer.burst(p.x, p.y, normal(s.a, s.b), colorForMidi(s.midi), velocity), delay * 1000);
+  setTimeout(() => {
+    renderer.burst(p.x, p.y, normal(s.a, s.b), colorForMidi(s.midi), velocity);
+    if (velocity > 0.86) renderer.flash(p.x, p.y, colorForMidi(s.midi), velocity); // a hard strum lights the room
+  }, delay * 1000);
+}
+
+function playLoop(now) {
+  for (const e of looper.due(now)) {
+    const s = activeStrings().find((x) => x.id === e.id);
+    if (s && !s.muted) play(s, e.u, e.velocity, 0, e.dir, null, true);
+  }
+}
+
+function pressLoop() {
+  const mode = looper.press(performance.now());
+  const b = $('loopBtn');
+  b.classList.toggle('rec', mode === 'rec');
+  b.classList.toggle('play', mode === 'play');
+  $('loopLabel').textContent = mode === 'rec' ? 'Recording' : mode === 'play' ? 'Looping' : 'Loop';
+  toast(mode === 'rec' ? 'Looper recording: play a phrase, then press Loop again'
+    : mode === 'play' ? 'Looping. Play over it, everything you add is layered'
+    : 'Loop cleared');
+}
+
+function setVoice(name) {
+  state.voice = name;
+  $('voice').value = name;
+  audio.setVoice(name);
+  strumAll();
 }
 
 function handleHits(hits) {
@@ -470,6 +502,9 @@ function frame() {
     }
   }
 
+  playLoop(now);
+  if (looper.mode !== 'idle') $('loopBtn').style.setProperty('--p', looper.progress(now).toFixed(3));
+
   const dragging = [...grabs.values()].length > 0 || [...pointerState.values()].some((p) => p.mode === 'grab');
   let trash = null;
   if (dragging) {
@@ -496,6 +531,7 @@ function frame() {
     trash,
     stage: state.stage,
     framing: state.format === 'vertical' && state.w > state.h ? state.stage : null,
+    loop: looper.mode === 'idle' ? null : { mode: looper.mode, progress: looper.progress(now) },
   });
   recorder.frame();
   updateHud(now);
@@ -626,6 +662,8 @@ function bindUi() {
   }
   sel.value = state.scale;
   sel.addEventListener('change', () => setScale(sel.value));
+  $('voice').addEventListener('change', () => setVoice($('voice').value));
+  $('loopBtn').addEventListener('click', () => state.input && pressLoop());
   document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
   document.querySelectorAll('.recfmt button').forEach((b) => b.addEventListener('click', () => setFormat(b.dataset.fmt)));
   $('bpBtn').addEventListener('click', () => setBlueprint(!state.blueprint));
@@ -640,6 +678,7 @@ function bindUi() {
 
   window.addEventListener('keydown', (e) => {
     if (e.target.tagName === 'SELECT') return;
+    if (e.repeat) return;
     const k = e.key.toLowerCase();
     if (k === 'escape') $('help').hidden = true;
     if (!state.input) return;
@@ -647,6 +686,8 @@ function bindUi() {
     else if (k === 'b') setBlueprint(!state.blueprint);
     else if (k === 's') setScale(SCALE_ORDER[(SCALE_ORDER.indexOf(state.scale) + 1) % SCALE_ORDER.length]);
     else if (k === 'r') toggleRecord();
+    else if (k === 'l') pressLoop();
+    else if (k === 'i') { const v = ['guitar', 'harp', 'sitar']; setVoice(v[(v.indexOf(state.voice) + 1) % v.length]); }
     else if (k === 'c') clearAll();
     else if (k === 'z' || k === 'backspace') { const s = state.strings.at(-1); if (s) removeString(s); }
     else if (k === ' ') { e.preventDefault(); strumAll(); }
@@ -699,6 +740,29 @@ function boot() {
     seedDemoStrings();
   }
   requestAnimationFrame(frame);
+  if (/[?&]selftest\b/.test(location.search || '')) selfTest();
+}
+
+/**
+ * Open the page with ?selftest to check that hand tracking loads on this
+ * machine without needing a camera: it runs the model once on a blank frame.
+ */
+async function selfTest() {
+  const status = (m) => ($('status').textContent = m);
+  status('Self-test: loading hand tracking…');
+  try {
+    const t0 = performance.now();
+    const lm = await tracker.load('1.5.0').catch(() => tracker.load('1.4.0'));
+    const loadMs = performance.now() - t0;
+    const c = Object.assign(document.createElement('canvas'), { width: 640, height: 480 });
+    c.getContext('2d').fillRect(0, 0, 640, 480);
+    const t1 = performance.now();
+    const res = lm.detectForVideo(c, performance.now());
+    status(`Self-test passed · model loaded in ${loadMs.toFixed(0)} ms on ${tracker.delegate} · one frame took ${(performance.now() - t1).toFixed(1)} ms · hands found: ${res.landmarks.length}`);
+  } catch (err) {
+    console.error(err);
+    status(`Self-test failed: ${err?.message || err}`);
+  }
 }
 
 /** A few strings behind the splash screen so the first thing you see is the instrument. */
