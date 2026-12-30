@@ -1201,7 +1201,7 @@ export class SceneStage {
   // Crowd layers are drawn at half size on big screens: four times less
   // work, and the upscale gives them the softness of being out of focus.
   layer(name) {
-    const k = this.w > 900 ? 0.5 : 1;
+    const k = this.w > 900 ? (name === 'front' ? 0.36 : 0.5) : name === 'front' ? 0.6 : 1;
     const lw = Math.max(1, Math.round(this.w * k));
     const lh = Math.max(1, Math.round(this.h * k));
     let c = this[name];
@@ -1220,6 +1220,15 @@ export class SceneStage {
     if (!a || !this.audienceOn) return;
     const { w, h } = this;
     const lc = this.layer(name);
+    // people move slowly: repaint them on every other frame and reuse the
+    // picture in between
+    if (lc.drawnAt === this.frame - 1 && lc.fresh) {
+      lc.fresh = false;
+      ctx.drawImage(lc, 0, 0, w, h);
+      return;
+    }
+    lc.drawnAt = this.frame;
+    lc.fresh = true;
     const c = lc.getContext('2d');
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.globalCompositeOperation = 'source-over';
@@ -1240,11 +1249,7 @@ export class SceneStage {
     c.fillRect(0, 0, w, h);
     c.globalCompositeOperation = 'source-over';
     a.drawLights(c, name, lx, ly, info.now);
-    ctx.save();
-    if (blurPx && 'filter' in ctx) ctx.filter = `blur(${blurPx.toFixed(2)}px)`;
     ctx.drawImage(lc, 0, 0, w, h);
-    ctx.restore();
-    if ('filter' in ctx) ctx.filter = 'none';
   }
 
   // Everything behind you.
@@ -1252,6 +1257,7 @@ export class SceneStage {
     const d = this.def;
     if (!d) return false;
     if (this.dirty || !this.static) this.build();
+    this.frame = (this.frame ?? 0) + 1;
     ctx.drawImage(this.static, 0, 0, this.w, this.h);
     d.animate(ctx, this.w, this.h, info.now / 1000, info.level ?? 0, this.state);
     this.drawCrowd(ctx, 'back', info, 0);
