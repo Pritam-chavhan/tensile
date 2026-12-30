@@ -81,7 +81,7 @@ export class TablaSynth {
   dayan(bol, velocity, when, pan) {
     const v = 0.2 + 0.8 * velocity;
     const out = this.out(pan, when);
-    out.gain.value = 0.32 * v;
+    out.gain.value = 0.42 * v;
     if (bol === 'te') {
       this.click(out, 0.9, 1800, 0.05, when, 'bandpass');
       this.partial(out, this.dayanHz * 0.5, 0.5, 0.05, when);
@@ -100,7 +100,7 @@ export class TablaSynth {
   bayan(bol, velocity, when, pan) {
     const v = 0.2 + 0.8 * velocity;
     const out = this.out(pan, when);
-    out.gain.value = 0.5 * v;
+    out.gain.value = 0.62 * v;
     if (bol === 'ke') {
       this.click(out, 0.8, 520, 0.06, when, 'lowpass');
       this.partial(out, this.bayanHz * 1.35, 0.6, 0.07, when);
