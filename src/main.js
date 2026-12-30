@@ -846,7 +846,9 @@ async function start(input) {
       console.error(err);
       status(err?.name === 'NotAllowedError'
         ? 'Camera permission was declined. You can still play with the mouse.'
-        : 'Could not start the camera. You can still play with the mouse.');
+        : !hasWebGL()
+          ? 'Hand tracking needs WebGL: turn on hardware acceleration in your browser settings. You can still play with the mouse.'
+          : 'Could not start the camera. You can still play with the mouse.');
       return;
     }
   }
@@ -879,8 +881,21 @@ function boot() {
  * Open the page with ?selftest to check that hand tracking loads on this
  * machine without needing a camera: it runs the model once on a blank frame.
  */
+function hasWebGL() {
+  try {
+    const c = document.createElement('canvas');
+    return !!(c.getContext('webgl2') || c.getContext('webgl'));
+  } catch {
+    return false;
+  }
+}
+
 async function selfTest() {
   const status = (m) => ($('status').textContent = m);
+  if (!hasWebGL()) {
+    status('Self-test: this browser has WebGL turned off, and MediaPipe needs it to read camera frames. Turn on hardware acceleration and reload.');
+    return;
+  }
   status('Self-test: loading hand tracking…');
   try {
     const t0 = performance.now();
