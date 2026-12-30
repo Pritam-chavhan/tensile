@@ -25,6 +25,7 @@ export class Renderer {
     }));
     this.grain = null;
     this.flashes = [];
+    this.debris = [];
     this.theme = 'aurora';
   }
 
@@ -54,6 +55,71 @@ export class Renderer {
     }
     this.ripples.push({ x, y, color, t: 0, max: 0.55 + velocity * 0.35, r0: 4, r1: 16 + velocity * 46 });
     if (this.particles.length > 900) this.particles.splice(0, this.particles.length - 900);
+  }
+
+  /**
+   * Snap a string: it breaks in the middle and both halves fall away,
+   * spinning and fading, with a shower of sparks at the break.
+   */
+  snap(s, now) {
+    const pts = this.stringPath(s, now, 24);
+    const c = colorForMidi(s.midi);
+    const m = mid(s.a, s.b);
+    const halves = [pts.slice(0, 13), pts.slice(12)];
+    halves.forEach((half, i) => {
+      const cx = half.reduce((a, p) => a + p.x, 0) / half.length;
+      const cy = half.reduce((a, p) => a + p.y, 0) / half.length;
+      this.debris.push({
+        pts: half.map((p) => ({ x: p.x - cx, y: p.y - cy })), x: cx, y: cy,
+        vx: (i ? 1 : -1) * (40 + Math.random() * 80), vy: -60 - Math.random() * 80,
+        rot: 0, vr: (i ? 1 : -1) * (1.5 + Math.random() * 2.5), t: 0, max: 1.2, color: c, width: s.width ?? 2,
+      });
+    });
+    this.burst(m.x, m.y, normal(s.a, s.b), c, 0.9);
+  }
+
+  drawDebris(dt) {
+    const { ctx } = this;
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (const d of this.debris) {
+      d.t += dt;
+      d.vy += 900 * dt;
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.rot += d.vr * dt;
+      const k = d.t / d.max;
+      if (k >= 1) continue;
+      ctx.save();
+      ctx.translate(d.x, d.y);
+      ctx.rotate(d.rot);
+      ctx.globalCompositeOperation = 'lighter';
+      this.strokePath(d.pts, d.width * 5, rgba(d.color, 0.12 * (1 - k)));
+      this.strokePath(d.pts, d.width * 1.4, rgba(d.color, 0.8 * (1 - k)));
+      ctx.restore();
+    }
+    this.debris = this.debris.filter((d) => d.t < d.max);
+    ctx.restore();
+  }
+
+  /** Rings that fill around both palms while you hold them up to clear. */
+  drawClearProgress(cp) {
+    const { ctx } = this;
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (const p of cp.points) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 46, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,120,150,0.95)';
+      ctx.beginPath(); ctx.arc(p.x, p.y, 46, -Math.PI / 2, -Math.PI / 2 + TAU * cp.k); ctx.stroke();
+    }
+    const m = cp.points.length === 2 ? mid(cp.points[0], cp.points[1]) : cp.points[0];
+    ctx.font = `600 15px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fillText('hold to clear all strings', m.x, m.y - 70);
+    ctx.restore();
   }
 
   /** A hard strum: a brief wash of light and a wide shockwave. */
@@ -97,7 +163,9 @@ export class Renderer {
     if (scene.preview) this.drawPreview(scene);
     if (scene.tabla) drawTabla(ctx, scene);
     this.drawEffects(dt);
+    this.drawDebris(dt);
     this.drawHands(scene);
+    if (scene.clearProgress) this.drawClearProgress(scene.clearProgress);
     if (scene.trash) this.drawTrash(scene.trash);
     this.drawScope(scene);
     if (scene.guitar) this.drawChord(scene);
