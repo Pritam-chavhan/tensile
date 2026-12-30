@@ -110,6 +110,12 @@ export class AudioEngine {
     this.node?.port.postMessage({ type: 'remove', id });
   }
 
+  /** Switch every string to another instrument voice: 'guitar' | 'harp' | 'sitar'. */
+  setVoice(name) {
+    this.node?.port.postMessage({ type: 'voice', name });
+    this.setReverb({ guitar: 0.28, harp: 0.42, sitar: 0.34 }[name] ?? 0.28);
+  }
+
   setReverb(v) {
     this.reverbAmount = v;
     if (this.wet) this.wet.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05);

@@ -10,6 +10,7 @@ class StringBankProcessor extends AudioWorkletProcessor {
     /** @type {Map<string, {ks: KSString, l: number, r: number, used: number}>} */
     this.voices = new Map();
     this.master = 0.32;
+    this.voiceName = 'guitar';
     this.port.onmessage = (ev) => this.onMessage(ev.data);
   }
 
@@ -18,6 +19,7 @@ class StringBankProcessor extends AudioWorkletProcessor {
     if (!v) {
       if (this.voices.size >= MAX_VOICES) this.evictOldest();
       v = { ks: new KSString(sampleRate), l: 0.707, r: 0.707, used: currentFrame };
+      v.ks.setVoice(this.voiceName);
       this.voices.set(id, v);
     }
     return v;
@@ -68,6 +70,10 @@ class StringBankProcessor extends AudioWorkletProcessor {
         break;
       case 'remove':
         this.voices.delete(msg.id);
+        break;
+      case 'voice':
+        this.voiceName = msg.name;
+        for (const v of this.voices.values()) v.ks.setVoice(msg.name);
         break;
       case 'master':
         this.master = msg.value;
