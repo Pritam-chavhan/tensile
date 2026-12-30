@@ -184,50 +184,43 @@ export class Renderer {
   drawBackground(scene) {
     const { ctx, w, h } = this;
     const bp = this.theme === 'blueprint';
+    const st = scene.sceneStage;
+    const id = bp ? 'blueprint' : st?.id ?? 'natural';
     ctx.fillStyle = bp ? '#061a33' : '#05060b';
     ctx.fillRect(0, 0, w, h);
 
-    if (scene.video && scene.videoRect) {
-      const r = scene.videoRect;
-      ctx.save();
-      ctx.globalAlpha = bp ? 0.4 : 0.92;
-      if ('filter' in ctx) ctx.filter = bp ? 'grayscale(1) contrast(1.2) brightness(0.7)' : 'grayscale(1) contrast(1.12) brightness(0.98)';
-      // mirror so it behaves like a mirror
-      ctx.translate(r.x + r.w, r.y);
-      ctx.scale(-1, 1);
-      ctx.drawImage(scene.video, 0, 0, r.w, r.h);
-      ctx.restore();
-      if ('filter' in ctx) ctx.filter = 'none';
-      // duotone: multiply a deep colour wash over the grey image
-      ctx.save();
-      ctx.globalCompositeOperation = 'multiply';
-      const g = ctx.createLinearGradient(0, 0, w, h);
-      if (bp) { g.addColorStop(0, '#1b4f8a'); g.addColorStop(1, '#0b2d57'); } else {
-        // light enough that you can see yourself (it is your video, after all)
-        g.addColorStop(0, '#8a76d6'); g.addColorStop(0.55, '#5577b8'); g.addColorStop(1, '#3f9aa6');
-      }
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, w, h);
-      ctx.restore();
-    } else if (!bp) {
-      // aurora: slow drifting colour fields
-      const t = scene.now / 1000;
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      const blobs = [
-        [0.25 + 0.08 * Math.sin(t * 0.11), 0.3 + 0.06 * Math.cos(t * 0.13), [92, 60, 200], 0.55],
-        [0.78 + 0.07 * Math.cos(t * 0.09), 0.62 + 0.08 * Math.sin(t * 0.1), [20, 120, 150], 0.5],
-        [0.5 + 0.1 * Math.sin(t * 0.07 + 2), 0.95, [170, 50, 130], 0.42],
-      ];
-      for (const [x, y, c, a] of blobs) {
-        const R = Math.max(w, h) * 0.65;
-        const g = ctx.createRadialGradient(x * w, y * h, 0, x * w, y * h, R);
-        g.addColorStop(0, rgba(c, 0.32 * a));
-        g.addColorStop(1, rgba(c, 0));
+    if (bp) {
+      if (scene.video && scene.videoRect) {
+        this.drawCamera(scene.video, scene.videoRect, 0.4, 'grayscale(1) contrast(1.2) brightness(0.7)');
+        ctx.save();
+        ctx.globalCompositeOperation = 'multiply';
+        const g = ctx.createLinearGradient(0, 0, w, h);
+        g.addColorStop(0, '#1b4f8a');
+        g.addColorStop(1, '#0b2d57');
         ctx.fillStyle = g;
         ctx.fillRect(0, 0, w, h);
+        ctx.restore();
       }
-      ctx.restore();
+    } else if (id === 'natural') {
+      // you, as the camera sees you: full colour, a touch of warmth
+      if (scene.video && scene.videoRect) {
+        this.drawCamera(scene.video, scene.videoRect, 1, 'saturate(1.08) contrast(1.04)');
+        ctx.save();
+        ctx.globalCompositeOperation = 'soft-light';
+        ctx.fillStyle = 'rgba(255,190,140,0.22)';
+        ctx.fillRect(0, 0, w, h);
+        ctx.restore();
+      } else this.drawAurora(scene.now);
+    } else {
+      const info = { now: scene.now, level: scene.level ?? 0 };
+      if (id === 'studio' || !st.drawBack(ctx, info)) this.drawAurora(scene.now);
+      if (scene.person && scene.videoRect) this.drawCamera(scene.person, scene.videoRect, 1, null);
+      else if (scene.video && scene.videoRect) {
+        // no cut-out yet: light the camera image like the scene instead
+        this.drawCamera(scene.video, scene.videoRect, 1, 'saturate(1.05)');
+        st.drawAmbience(ctx, info);
+      }
+      st.drawFront(ctx, info);
     }
 
     if (bp) this.drawGrid();
@@ -250,9 +243,45 @@ export class Renderer {
     // vignette
     const v = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.25, w / 2, h / 2, Math.max(w, h) * 0.78);
     v.addColorStop(0, 'rgba(0,0,0,0)');
-    v.addColorStop(1, bp ? 'rgba(2,10,24,0.75)' : 'rgba(0,0,0,0.72)');
+    v.addColorStop(1, bp ? 'rgba(2,10,24,0.75)' : id === 'studio' ? 'rgba(0,0,0,0.72)' : 'rgba(0,0,0,0.5)');
     ctx.fillStyle = v;
     ctx.fillRect(0, 0, w, h);
+    if (!bp && st?.drawn) st.drawBubbles(ctx, scene.now);
+  }
+
+  drawCamera(src, r, alpha, filter) {
+    const { ctx } = this;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    if (filter && 'filter' in ctx) ctx.filter = filter;
+    // mirrored, so it behaves like a mirror
+    ctx.translate(r.x + r.w, r.y);
+    ctx.scale(-1, 1);
+    ctx.drawImage(src, 0, 0, r.w, r.h);
+    ctx.restore();
+    if ('filter' in ctx) ctx.filter = 'none';
+  }
+
+  drawAurora(now) {
+    // slow drifting colour fields
+    const { ctx, w, h } = this;
+    const t = now / 1000;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const blobs = [
+      [0.25 + 0.08 * Math.sin(t * 0.11), 0.3 + 0.06 * Math.cos(t * 0.13), [92, 60, 200], 0.55],
+      [0.78 + 0.07 * Math.cos(t * 0.09), 0.62 + 0.08 * Math.sin(t * 0.1), [20, 120, 150], 0.5],
+      [0.5 + 0.1 * Math.sin(t * 0.07 + 2), 0.95, [170, 50, 130], 0.42],
+    ];
+    for (const [x, y, c, a] of blobs) {
+      const R = Math.max(w, h) * 0.65;
+      const g = ctx.createRadialGradient(x * w, y * h, 0, x * w, y * h, R);
+      g.addColorStop(0, rgba(c, 0.32 * a));
+      g.addColorStop(1, rgba(c, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    }
+    ctx.restore();
   }
 
   drawFlashes(dt) {
