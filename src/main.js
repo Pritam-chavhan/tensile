@@ -4,7 +4,7 @@ import { AudioEngine } from './audio/engine.js';
 import { Renderer } from './render/renderer.js';
 import { AirString, PluckDetector, guitarLayout } from './strings.js';
 import { HandTracker } from './tracking/handTracker.js';
-import { PinchDetector, countFingers, Stable, TIPS } from './tracking/gestures.js';
+import { PinchDetector, countFingers, extendedFingers, Stable, TIPS } from './tracking/gestures.js';
 import { dist, mid, normal, pointToSegment } from './geometry.js';
 import {
   SCALES, SCALE_ORDER, pitchForLength, colorForMidi, chordMidis, midiToFreq,
@@ -13,6 +13,9 @@ import {
 import { Recorder, download } from './recorder.js';
 import { encodeShare, decodeShare } from './share.js';
 import { Looper } from './looper.js';
+import { tablaLayout, StrikeDetector, combinedBol, headPoint, BOLS, TEENTAAL, BOL_PARTS } from './tabla.js';
+import { ThekaPlayer } from './audio/drums.js';
+import { DAYAN_COLOR, BAYAN_COLOR } from './render/tablaView.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('stage');
@@ -21,6 +24,10 @@ const audio = new AudioEngine();
 const tracker = new HandTracker();
 const plucks = new PluckDetector();
 const looper = new Looper();
+const strikes = new StrikeDetector();
+const tabla = { drums: null, hits: [], popups: [], last: { dayan: null, bayan: null }, meend: null, showZones: true };
+let theka = null; // ThekaPlayer, made once audio is running
+let thekaView = null; // { beat, at, bpm } for the ticker
 
 const state = {
   mode: 'free', // 'free' | 'guitar'
@@ -78,6 +85,7 @@ function updateStage() {
     state.stage = { x: 0, y: 0, w, h };
   }
   buildGuitar();
+  tabla.drums = tablaLayout(state.stage);
 }
 
 function lengthRange() {
@@ -121,7 +129,7 @@ function applyChord(name, sound = true) {
   if (name === null && sound) audio.dampAll(70);
 }
 
-const activeStrings = () => (state.mode === 'guitar' ? state.guitar : state.strings);
+const activeStrings = () => (state.mode === 'guitar' ? state.guitar : state.mode === 'tabla' ? [] : state.strings);
 
 // ---------------------------------------------------------------- sound + light
 
@@ -142,6 +150,7 @@ function play(s, u, velocity, delay = 0, dir = 1, point = null, fromLoop = false
 
 function playLoop(now) {
   for (const e of looper.due(now)) {
+    if (e.kind === 'tabla') { strike(e.drum, e.bol, e.velocity, e.p, true); continue; }
     const s = activeStrings().find((x) => x.id === e.id);
     if (s && !s.muted) play(s, e.u, e.velocity, 0, e.dir, null, true);
   }
@@ -156,6 +165,91 @@ function pressLoop() {
   toast(mode === 'rec' ? 'Looper recording: play a phrase, then press Loop again'
     : mode === 'play' ? 'Looping. Play over it, everything you add is layered'
     : 'Loop cleared');
+}
+
+// ---------------------------------------------------------------- tabla
+
+/** Sound and show one stroke on one drum. */
+function defaultSpot(drumName, bol) {
+  const d = tabla.drums[drumName];
+  const off = drumName === 'dayan' ? ({ na: 0.84, tin: 0.55 }[bol] ?? 0) : 0;
+  return { x: d.x + d.rx * off, y: d.y };
+}
+
+function strike(drumName, bol, velocity, p = null, fromLoop = false, quiet = false) {
+  const now = performance.now();
+  const drum = tabla.drums[drumName];
+  const at = p ?? defaultSpot(drumName, bol);
+  if (!fromLoop) looper.record({ kind: 'tabla', drum: drumName, bol, velocity, p: at }, now);
+  const pan = ((drum.x / state.w) * 2 - 1) * 0.7;
+  if (drumName === 'dayan') audio.tabla?.dayan(bol, velocity, audio.ctx.currentTime, pan);
+  else audio.tabla?.bayan(bol, velocity, audio.ctx.currentTime, pan);
+  showStrike(drumName, bol, velocity, at, quiet);
+}
+
+function showStrike(drumName, bol, velocity, at, quiet = false) {
+  const now = performance.now();
+  at = at ?? defaultSpot(drumName, bol);
+  const color = drumName === 'dayan' ? DAYAN_COLOR : BAYAN_COLOR;
+  tabla.hits.push({ drum: drumName, bol, velocity, p: at, t0: now });
+  if (tabla.hits.length > 24) tabla.hits.shift();
+  if (state.mode === 'tabla') {
+    renderer.burst(at.x, at.y, { x: 0, y: -1 }, color, velocity * 0.8);
+    if (velocity > 0.9) renderer.flash(at.x, at.y, color, velocity);
+  }
+  if (quiet) return;
+  // Na + Ge within a moment of each other is heard as one bol: Dha
+  const other = tabla.last[drumName === 'dayan' ? 'bayan' : 'dayan'];
+  tabla.last[drumName] = { bol, t: now };
+  const combo = other && now - other.t < 70
+    ? combinedBol(drumName === 'dayan' ? bol : other.bol, drumName === 'bayan' ? bol : other.bol)
+    : null;
+  if (combo && tabla.popups.length) {
+    const p = tabla.popups[tabla.popups.length - 1];
+    Object.assign(p, { text: BOLS[combo].label, deva: BOLS[combo].deva, x: (tabla.drums.bayan.x + tabla.drums.dayan.x) / 2, color: [255, 160, 200] });
+  } else {
+    const d = tabla.drums[drumName];
+    tabla.popups.push({ text: BOLS[bol].label, deva: BOLS[bol].deva, x: d.x, y: d.y - d.ry - 20, t0: now, color });
+    if (tabla.popups.length > 10) tabla.popups.shift();
+  }
+}
+
+function playBol(name, velocity = 0.8) {
+  const [d, b] = BOL_PARTS[name] ?? [];
+  if (b) strike('bayan', b, velocity);
+  if (d) strike('dayan', d, velocity);
+}
+
+function toggleTheka() {
+  if (!audio.ready) return;
+  if (!theka) {
+    theka = new ThekaPlayer(audio.tabla, TEENTAAL, (i, bol, accent) => {
+      thekaView = { beat: i, at: performance.now(), bpm: theka.bpm };
+      const [d, b] = BOL_PARTS[bol];
+      if (b) showStrike('bayan', b, accent * 0.8, null, true);
+      if (d) showStrike('dayan', d, accent * 0.8, null, true);
+    });
+  }
+  if (theka.playing) { theka.stop(); thekaView = null; $('thekaBtn').setAttribute('aria-pressed', 'false'); toast('Theka stopped'); }
+  else { theka.start(); $('thekaBtn').setAttribute('aria-pressed', 'true'); toast(`Teentaal theka at ${theka.bpm} BPM · [ and ] change the tempo`); }
+}
+
+function tablaGestures(hands, pointers, now) {
+  const hits = strikes.detect(pointers, tabla.drums, now, Math.hypot(state.w, state.h));
+  for (const h of hits) {
+    strike(h.drum, h.bol, h.velocity, h.p);
+    if (h.bol === 'ge') tabla.meend = { group: h.group, x0: h.p.x, until: now + 1500 };
+  }
+  // meend: after a Ge, slide the same hand across the bayan to bend it up
+  const m = tabla.meend;
+  if (m && now < m.until) {
+    const hand = hands.find((x) => x.id === m.group);
+    const tip = hand?.landmarks[8];
+    if (tip && headPoint(tabla.drums.bayan, tip)) {
+      const k = Math.max(0, Math.min(1, (tip.x - m.x0) / (tabla.drums.bayan.rx * 0.8)));
+      audio.tabla?.meend(1 + 0.45 * k);
+    }
+  }
 }
 
 function setVoice(name) {
@@ -245,19 +339,22 @@ function processHands(hands, now) {
   for (const id of pinchers.keys()) if (!hands.some((h) => h.id === id)) { pinchers.delete(id); grabs.delete(id); endBend(id); }
 
   if (state.mode === 'free') freeGestures(hands, now);
-  else guitarGestures(hands, now);
+  else if (state.mode === 'guitar') guitarGestures(hands, now);
 
   // fingertips -> plucks
   const pointers = [];
   for (const h of hands) {
     if (state.mode === 'guitar' && h.role === 'chord') continue;
-    for (const t of TIPS) {
+    // on the tabla only fingers that are held out strike; curled ones ride along
+    const ext = state.mode === 'tabla' ? extendedFingers(h.landmarks) : null;
+    const flat = ext ? ext.filter(Boolean).length >= 4 : false;
+    for (const [ti, t] of TIPS.entries()) {
       if (h.pinch.pinching && (t === 4 || t === 8)) continue;
       if (grabs.has(h.id) || bends.has(h.id)) continue;
       const key = `${h.id}:${t}`;
       const p = h.landmarks[t];
       const prev = tips.get(key);
-      if (prev) pointers.push({ key, group: h.id, prev: prev.p, curr: p, dt: (now - prev.t) / 1000 });
+      if (prev && !(ext && !ext[ti])) pointers.push({ key, group: h.id, flat, prev: prev.p, curr: p, dt: (now - prev.t) / 1000 });
       tips.set(key, { p: { x: p.x, y: p.y }, t: now });
       renderer.trail(key, p, now, h.colorIndex ? [120, 210, 255] : [255, 190, 110]);
     }
@@ -269,7 +366,8 @@ function processHands(hands, now) {
   }
   if (creating?.source === 'hands') return; // no accidental plucks while pulling a new string
   const diag = Math.hypot(state.w, state.h);
-  handleHits(plucks.detect(pointers, activeStrings(), now, diag));
+  if (state.mode === 'tabla') tablaGestures(hands, pointers, now);
+  else handleHits(plucks.detect(pointers, activeStrings(), now, diag));
 }
 
 function nearestEnd(p, radius) {
@@ -420,6 +518,17 @@ canvas.addEventListener('pointerdown', (e) => {
     else if (body) { st.mode = 'bend'; startBend(`ptr${e.pointerId}`, body.s, p); }
     else if (e.pointerType === 'mouse') st.mode = 'create';
     else st.holdTimer = setTimeout(() => { if (st.mode === 'pending') st.mode = 'create'; }, 230);
+  } else if (state.mode === 'tabla') {
+    st.mode = 'tabla';
+    for (const name of ['dayan', 'bayan']) {
+      const hp = headPoint(tabla.drums[name], p);
+      if (!hp) continue;
+      const closed = e.shiftKey || e.button === 2;
+      const bol = name === 'bayan' ? (closed ? 'ke' : 'ge') : closed ? 'te' : hp.r > 0.76 ? 'na' : hp.r > 0.36 ? 'tin' : 'tun';
+      strike(name, bol, 0.78, p);
+      if (bol === 'ge') st.meend = { x0: p.x };
+      break;
+    }
   } else {
     st.mode = 'strum';
   }
@@ -454,6 +563,9 @@ canvas.addEventListener('pointermove', (e) => {
     retune(st.grab.s);
   } else if (st.mode === 'bend') {
     updateBend(`ptr${e.pointerId}`, p);
+  } else if (st.mode === 'tabla' && st.meend) {
+    const k = Math.max(0, Math.min(1, (p.x - st.meend.x0) / (tabla.drums.bayan.rx * 0.8)));
+    audio.tabla?.meend(1 + 0.45 * k);
   }
 });
 
@@ -530,6 +642,8 @@ function frame() {
     showHz: false,
     trash,
     stage: state.stage,
+    tabla: state.mode === 'tabla' ? tabla : null,
+    theka: thekaView,
     framing: state.format === 'vertical' && state.w > state.h ? state.stage : null,
     loop: looper.mode === 'idle' ? null : { mode: looper.mode, progress: looper.progress(now) },
   });
@@ -558,6 +672,11 @@ function updateHud(now) {
 
 function hintText() {
   if (!state.input) return '';
+  if (state.mode === 'tabla') {
+    return state.input === 'camera'
+      ? 'Tap down onto the drums · right drum: rim Na, middle Tin, centre Tun · flat hand Te or Ke · T for a groove'
+      : 'Click the drums · rim Na, middle Tin, centre Tun · shift-click for Te or Ke · T for a groove';
+  }
   if (state.mode === 'guitar') {
     return state.input === 'camera'
       ? 'Left hand: hold up fingers for a chord · right hand: strum through the strings'
@@ -585,6 +704,7 @@ function setMode(mode) {
   state.mode = mode;
   document.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
   $('scaleWrap').style.display = mode === 'free' ? '' : 'none';
+  $('voice').parentElement.style.display = mode === 'tabla' ? 'none' : '';
   creating = null;
   grabs.clear();
 }
@@ -664,6 +784,8 @@ function bindUi() {
   sel.addEventListener('change', () => setScale(sel.value));
   $('voice').addEventListener('change', () => setVoice($('voice').value));
   $('loopBtn').addEventListener('click', () => state.input && pressLoop());
+  $('thekaBtn').addEventListener('click', () => state.input && toggleTheka());
+  canvas.addEventListener('contextmenu', (e) => state.mode === 'tabla' && e.preventDefault());
   document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
   document.querySelectorAll('.recfmt button').forEach((b) => b.addEventListener('click', () => setFormat(b.dataset.fmt)));
   $('bpBtn').addEventListener('click', () => setBlueprint(!state.blueprint));
@@ -682,7 +804,12 @@ function bindUi() {
     const k = e.key.toLowerCase();
     if (k === 'escape') $('help').hidden = true;
     if (!state.input) return;
-    if (k === 'g') setMode(state.mode === 'free' ? 'guitar' : 'free');
+    const tablaKeys = { d: 'ge', f: 'ke', j: 'na', k: 'tin', u: 'tun', n: 'te' };
+    if (state.mode === 'tabla' && tablaKeys[k]) { playBol(tablaKeys[k]); return; }
+    if (state.mode === 'tabla' && k === ' ') { e.preventDefault(); playBol('dha'); return; }
+    if (k === 'g') setMode({ free: 'guitar', guitar: 'tabla', tabla: 'free' }[state.mode]);
+    else if (k === 't') toggleTheka();
+    else if ((k === '[' || k === ']') && theka) { theka.bpm = Math.max(50, Math.min(180, theka.bpm + (k === ']' ? 6 : -6))); toast(`${theka.bpm} BPM`); }
     else if (k === 'b') setBlueprint(!state.blueprint);
     else if (k === 's') setScale(SCALE_ORDER[(SCALE_ORDER.indexOf(state.scale) + 1) % SCALE_ORDER.length]);
     else if (k === 'r') toggleRecord();
