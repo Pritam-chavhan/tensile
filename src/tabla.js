@@ -40,7 +40,7 @@ export function tablaLayout(stage) {
   const { x, y, w, h } = stage;
   const portrait = h > w;
   const base = Math.min(w * (portrait ? 0.3 : 0.145), h * 0.25);
-  const cy = y + h * (portrait ? 0.64 : 0.6);
+  const cy = y + h * (portrait ? 0.62 : 0.57);
   return {
     bayan: { name: 'bayan', x: x + w * (portrait ? 0.29 : 0.355), y: cy + base * 0.08, rx: base * 1.02, ry: base * 0.42, depth: base * 0.85 },
     dayan: { name: 'dayan', x: x + w * (portrait ? 0.73 : 0.645), y: cy - base * 0.04, rx: base * 0.76, ry: base * 0.31, depth: base * 1.1 },
