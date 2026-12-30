@@ -6,6 +6,7 @@
 // visuals hear exactly what the player hears.
 
 import { TablaSynth } from './drums.js';
+import { CrowdSynth } from './crowd.js';
 
 export class AudioEngine {
   constructor() {
@@ -69,6 +70,7 @@ export class AudioEngine {
     bus.connect(dry).connect(limiter);
     bus.connect(reverb).connect(wet).connect(limiter);
     this.tabla = new TablaSynth(ctx, bus);
+    this.crowd = new CrowdSynth(ctx, bus);
 
     const out = ctx.createGain();
     out.gain.value = 0.95;
