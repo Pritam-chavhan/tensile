@@ -28,32 +28,58 @@ test('Na with Ge is Dha, Tin with Ge is Dhin', () => {
   assert.equal(combinedBol('te', 'ke'), null);
 });
 
-test('a finger coming down onto the dayan rim plays Na once', () => {
+// move a pointer through a list of positions, one video frame apart
+function play(det, key, group, path, t0 = 1000, extra = {}) {
+  const hits = [];
+  for (let i = 1; i < path.length; i++) {
+    hits.push(...det.detect([{ key, group, prev: path[i - 1], curr: path[i], dt: 1 / 30, ...extra }], drums, t0 + i * 33, diag));
+  }
+  return hits;
+}
+
+test('a quick tap that stops on the dayan rim plays Na once', () => {
   const d = drums.dayan;
+  const x = d.x + d.rx * 0.86;
   const det = new StrikeDetector();
-  const above = { x: d.x + d.rx * 0.85, y: d.y - d.ry * 3 };
-  const on = { x: d.x + d.rx * 0.85, y: d.y };
-  const hits = det.detect([{ key: 'R:8', group: 'R', prev: above, curr: on, dt: 1 / 30 }], drums, 1000, diag);
+  const hits = play(det, 'R:8', 'R', [{ x, y: d.y - 90 }, { x, y: d.y - 45 }, { x, y: d.y }, { x, y: d.y + 2 }, { x, y: d.y - 30 }]);
   assert.equal(hits.length, 1);
   assert.equal(hits[0].bol, 'na');
-  assert.equal(det.detect([{ key: 'R:8', group: 'R', prev: above, curr: on, dt: 1 / 30 }], drums, 1030, diag).length, 0, 'cooldown');
 });
 
-test('lifting off the head or moving slowly does nothing', () => {
+test('a small tap inside the head still counts (no need to come from outside)', () => {
   const d = drums.dayan;
   const det = new StrikeDetector();
-  const up = det.detect([{ key: 'a', prev: { x: d.x, y: d.y }, curr: { x: d.x, y: d.y - 200 }, dt: 1 / 30 }], drums, 0, diag);
-  const slow = det.detect([{ key: 'b', prev: { x: d.x, y: d.y - d.ry * 1.05 }, curr: { x: d.x, y: d.y - d.ry * 0.9 }, dt: 1 / 30 }], drums, 0, diag);
+  const hits = play(det, 'R:8', 'R', [{ x: d.x + d.rx * 0.5, y: d.y - 25 }, { x: d.x + d.rx * 0.5, y: d.y + 5 }, { x: d.x + d.rx * 0.5, y: d.y + 6 }]);
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].bol, 'tin');
+});
+
+test('lifting off the head or drifting slowly does nothing', () => {
+  const d = drums.dayan;
+  const det = new StrikeDetector();
+  const up = play(det, 'a', 'A', [{ x: d.x, y: d.y }, { x: d.x, y: d.y - 60 }, { x: d.x, y: d.y - 120 }]);
+  const slow = play(det, 'b', 'B', [{ x: d.x, y: d.y - 6 }, { x: d.x, y: d.y - 3 }, { x: d.x, y: d.y }, { x: d.x, y: d.y }]);
   assert.equal(up.length + slow.length, 0);
 });
 
-test('a flat hand on the bayan is Ke', () => {
+test('several fingers of one hand make one stroke, and a flat hand slap makes it Ke', () => {
   const b = drums.bayan;
   const det = new StrikeDetector();
-  const fingers = [-30, -10, 10, 30].map((dx, i) => ({ key: `L:${i}`, group: 'L', prev: { x: b.x + dx, y: b.y - 200 }, curr: { x: b.x + dx, y: b.y }, dt: 1 / 30 }));
-  const hits = det.detect(fingers, drums, 0, diag);
+  const frame = (y1, y2, t) => det.detect(
+    [0, 1, 2].map((i) => ({ key: `L:${i}`, group: 'L', prev: { x: b.x - 20 + i * 20, y: y1 }, curr: { x: b.x - 20 + i * 20, y: y2 }, dt: 1 / 30 }))
+      .concat([{ key: 'L:palm', group: 'L', palm: true, flat: true, prev: { x: b.x, y: y1 + 30 }, curr: { x: b.x, y: y2 + 10 }, dt: 1 / 30 }]),
+    drums, t, diag);
+  const hits = [...frame(b.y - 100, b.y - 50, 1000), ...frame(b.y - 50, b.y, 1033), ...frame(b.y, b.y + 1, 1066)];
   assert.equal(hits.length, 1);
   assert.equal(hits[0].bol, 'ke');
+});
+
+test('fingers alone on the bayan play Ge', () => {
+  const b = drums.bayan;
+  const det = new StrikeDetector();
+  const hits = play(det, 'L:8', 'L', [{ x: b.x, y: b.y - 80 }, { x: b.x, y: b.y - 30 }, { x: b.x, y: b.y + 4 }, { x: b.x, y: b.y + 5 }]);
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].bol, 'ge');
 });
 
 test('teentaal has 16 beats and every bol is playable and named', () => {

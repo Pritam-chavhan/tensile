@@ -39,7 +39,7 @@ export const TEENTAAL_MARKS = { 0: 'X', 4: '2', 8: '0', 12: '3' };
 export function tablaLayout(stage) {
   const { x, y, w, h } = stage;
   const portrait = h > w;
-  const base = Math.min(w * (portrait ? 0.3 : 0.145), h * 0.25);
+  const base = Math.min(w * (portrait ? 0.32 : 0.16), h * 0.27);
   const cy = y + h * (portrait ? 0.62 : 0.57);
   return {
     bayan: { name: 'bayan', x: x + w * (portrait ? 0.29 : 0.355), y: cy + base * 0.08, rx: base * 1.02, ry: base * 0.42, depth: base * 0.85 },
@@ -77,20 +77,41 @@ export function combinedBol(dayanBol, bayanBol) {
 }
 
 /**
- * Finds strikes: a fingertip moving down into a drum head between two frames.
- * Hands strike from above, so we look for the tip entering the head (or
- * moving down fast inside it after being lifted).
+ * Generous hit test: the drums are drawn in perspective, so the head is a
+ * thin ellipse on screen, but a hand coming down onto it in front of a camera
+ * wobbles vertically. Accept a taller area, and keep r (for zones) honest.
+ */
+export function hitPoint(drum, p) {
+  const dx = (p.x - drum.x) / drum.rx;
+  const dyLoose = (p.y - drum.y) / (drum.ry * 1.9);
+  if (Math.hypot(dx, dyLoose) > 1.08) return null;
+  const r = Math.min(1, Math.hypot(dx, (p.y - drum.y) / (drum.ry * 1.4)));
+  return { r, dx };
+}
+
+/**
+ * Finds strikes the way a drum feels them: at the moment of impact.
+ *
+ * A fingertip that was moving down quickly and then suddenly stops (or turns
+ * back up) has just hit something. If that happens over a drum head, that's
+ * a stroke, however small the movement was. A very fast stroke that dives
+ * into the head without stopping counts too.
+ *
+ * Fingertips of one hand on one drum make one stroke (the strongest), and a
+ * stroke where the palm itself comes down is a closed, flat-hand bol.
  */
 export class StrikeDetector {
-  constructor({ minSpeed = 0.32, cooldownMs = 110 } = {}) {
+  constructor({ minSpeed = 0.28, cooldownMs = 95, release = 0.4 } = {}) {
     this.minSpeed = minSpeed; // screen diagonals per second, downward
     this.cooldownMs = cooldownMs;
+    this.release = release; // impact = speed falls below this share of its peak
+    this.state = new Map();
     this.last = new Map();
   }
 
   /**
-   * @param {Array<{key, group, prev, curr, dt, flat?}>} pointers
-   *   `flat` marks fingertips of a hand held open and flat (4+ fingers up)
+   * @param {Array<{key, group, prev, curr, dt, palm?}>} pointers
+   *   `palm` marks the palm centre of a hand, `flat` that the hand is open and flat
    * @param {{bayan, dayan}} drums
    */
   detect(pointers, drums, now, diag) {
@@ -98,34 +119,50 @@ export class StrikeDetector {
     for (const p of pointers) {
       if (!p.prev || p.dt <= 0) continue;
       const vy = (p.curr.y - p.prev.y) / p.dt / diag;
-      if (vy < this.minSpeed) continue;
+      let st = this.state.get(p.key);
+      if (!st) { st = { armed: false, peak: 0 }; this.state.set(p.key, st); }
+      let fire = false;
+      if (vy > this.minSpeed) {
+        st.armed = true;
+        st.peak = Math.max(st.peak, vy);
+        // a very fast dive into a head counts at once
+        if (vy > this.minSpeed * 3.2) {
+          for (const d of [drums.bayan, drums.dayan]) if (hitPoint(d, p.curr) && !hitPoint(d, p.prev)) fire = true;
+        }
+      } else if (st.armed && vy < st.peak * this.release) {
+        fire = true;
+      }
+      if (!fire) continue;
+      const peak = Math.max(st.peak, vy);
+      st.armed = false;
+      st.peak = 0;
       for (const drum of [drums.bayan, drums.dayan]) {
-        const hitNow = headPoint(drum, p.curr);
-        if (!hitNow) continue;
-        const wasIn = headPoint(drum, p.prev);
-        // entering the head, or a fresh downward stroke inside it
-        if (wasIn && vy < this.minSpeed * 2.2) continue;
-        const k = `${p.key}|${drum.name}`;
-        if (now - (this.last.get(k) ?? -Infinity) < this.cooldownMs) continue;
-        this.last.set(k, now);
-        raw.push({ drum: drum.name, group: p.group ?? p.key, flat: !!p.flat, r: hitNow.r, p: p.curr, velocity: Math.min(1, Math.max(0.15, (vy - this.minSpeed) / 2.2 + 0.25)) });
+        const hp = hitPoint(drum, p.curr) ?? hitPoint(drum, p.prev);
+        if (!hp) continue;
+        raw.push({
+          drum: drum.name, group: p.group ?? p.key, palm: !!p.palm, flat: !!p.flat, r: hp.r, p: p.curr,
+          velocity: Math.min(1, Math.max(0.3, 0.38 + (peak - this.minSpeed) / 1.2)),
+        });
+        break;
       }
     }
-    // one hand hitting one drum with several fingers at once is a flat-hand stroke
-    const out = [];
     const byHandDrum = new Map();
     for (const s of raw) {
       const k = `${s.group}|${s.drum}`;
       (byHandDrum.get(k) ?? byHandDrum.set(k, []).get(k)).push(s);
     }
-    for (const list of byHandDrum.values()) {
-      // several fingertips landing together from an open, flat hand
-      const closed = list.length >= 3 || (list.length >= 2 && list.some((x) => x.flat));
-      const first = list.reduce((a, b) => (b.velocity > a.velocity ? b : a));
-      const r = list.reduce((a, b) => a + b.r, 0) / list.length;
-      out.push({ ...first, r, closed, bol: bolFor(first.drum, r, closed) });
+    const out = [];
+    for (const [k, list] of byHandDrum) {
+      if (now - (this.last.get(k) ?? -Infinity) < this.cooldownMs) continue;
+      this.last.set(k, now);
+      // a slap: the palm lands too, from an open, flat hand (resting the heel
+      // of a curled hand on the bayan is just how Ge is played)
+      const closed = list.some((x) => x.palm && x.flat);
+      const fingers = list.filter((x) => !x.palm);
+      const best = (fingers.length ? fingers : list).reduce((a, b) => (b.velocity > a.velocity ? b : a));
+      out.push({ ...best, closed, bol: bolFor(best.drum, best.r, closed) });
     }
-    if (this.last.size > 2000) this.last.clear();
+    if (this.state.size > 400) this.state.clear();
     return out;
   }
 }
