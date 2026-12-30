@@ -224,10 +224,15 @@ function processHands(hands, now) {
       const key = `${h.id}:${t}`;
       const p = h.landmarks[t];
       const prev = tips.get(key);
-      if (prev) pointers.push({ key, prev: prev.p, curr: p, dt: (now - prev.t) / 1000 });
+      if (prev) pointers.push({ key, group: h.id, prev: prev.p, curr: p, dt: (now - prev.t) / 1000 });
       tips.set(key, { p: { x: p.x, y: p.y }, t: now });
       renderer.trail(key, p, now, h.colorIndex ? [120, 210, 255] : [255, 190, 110]);
     }
+  }
+  // forget fingertips of hands that have left the picture
+  for (const key of tips.keys()) {
+    const hid = key.split(':')[0];
+    if (key.includes(':') && !hands.some((h) => h.id === hid)) tips.delete(key);
   }
   if (creating) return; // no accidental plucks while pulling a new string
   const diag = Math.hypot(state.w, state.h);
