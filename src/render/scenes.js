@@ -16,6 +16,7 @@ export const SCENE_LIST = [
   { id: 'natural', label: 'Camera', deva: '' },
   { id: 'chaupal', label: 'Village chaupal', deva: 'गाँव की चौपाल' },
   { id: 'paan', label: 'Paan shop', deva: 'पान की दुकान' },
+  { id: 'dhaba', label: 'Highway dhaba', deva: 'हाईवे ढाबा' },
   { id: 'studio', label: 'Neon studio', deva: '' },
 ];
 
@@ -559,6 +560,201 @@ const SCENES = {
           c.closePath();
           c.fill();
         }
+      }
+    },
+  },
+
+  // A highway dhaba at night: charpais, a tandoor, a painted truck.
+  dhaba: {
+    light: [255, 200, 140],
+    tint: [255, 190, 130],
+    ambient: 0.5,
+    style: { pagdi: 0.55, topi: 0.05, cap: 0.08, woman: 0.15, elder: 0.2, kid: 0.05, props: { chai: 0.35, phone: 0.12 } },
+    seats: [
+      { x: 0.13, y: 0.735, s: 0.18, pose: 'bench', head: 'pagdi', woman: false, prop: 'chai' },
+      { x: 0.24, y: 0.735, s: 0.18, pose: 'bench', woman: false },
+      { x: 0.37, y: 0.82, s: 0.19, pose: 'stand', woman: false },
+      { x: 0.65, y: 0.725, s: 0.18, pose: 'bench', woman: false, prop: 'phone' },
+      { x: 0.76, y: 0.725, s: 0.18, pose: 'bench', head: 'pagdi', woman: false, elder: true },
+      { kind: 'dog', x: 0.53, y: 0.93, s: 0.15, layer: 'back' },
+      { x: 0.06, y: 1.06, s: 0.5, sw: 1.8, pose: 'ground', layer: 'front', view: 'back', head: 'pagdi' },
+      { x: 0.2, y: 1.1, s: 0.46, sw: 1.8, pose: 'ground', layer: 'front', view: 'back', prop: 'chai', woman: false },
+      { x: 0.81, y: 1.1, s: 0.46, sw: 1.8, pose: 'ground', layer: 'front', view: 'back', head: 'cap', woman: false },
+      { x: 0.95, y: 1.06, s: 0.5, sw: 1.8, pose: 'ground', layer: 'front', view: 'back', head: 'pagdi', woman: false },
+    ],
+    build(c, w, h, r) {
+      const hz = h * 0.56;
+      c.fillStyle = vgrad(c, 0, hz, [[0, '#050814'], [1, '#1a2040']]);
+      c.fillRect(0, 0, w, hz);
+      stars(c, w, h, r, 60, 0.4);
+      c.fillStyle = '#0d1020';
+      c.beginPath();
+      c.moveTo(0, hz);
+      for (let x = 0; x <= w; x += w / 12) c.lineTo(x, hz - h * (0.03 + r() * 0.06));
+      c.lineTo(w, hz);
+      c.fill();
+      // highway
+      c.fillStyle = '#16161c';
+      c.fillRect(0, hz, w, h * 0.05);
+      c.fillStyle = 'rgba(240,240,220,0.5)';
+      for (let x = 0; x < w; x += w * 0.06) c.fillRect(x, hz + h * 0.024, w * 0.03, 2);
+      // yard
+      c.fillStyle = vgrad(c, hz + h * 0.05, h, [[0, '#3a2e25'], [1, '#1e1712']]);
+      c.fillRect(0, hz + h * 0.05, w, h);
+      // the back wall of the dhaba on the right two thirds
+      c.fillStyle = vgrad(c, h * 0.2, h * 0.62, [[0, '#6f8f3f'], [1, '#4c6a2a']]);
+      c.fillRect(w * 0.34, h * 0.2, w * 0.68, h * 0.42);
+      c.fillStyle = 'rgba(0,0,0,0.15)';
+      c.fillRect(w * 0.34, h * 0.52, w * 0.68, h * 0.1);
+      // menu board
+      c.fillStyle = '#163a2a';
+      c.fillRect(w * 0.37, h * 0.27, w * 0.18, h * 0.2);
+      c.strokeStyle = '#d9c07a';
+      c.lineWidth = 2;
+      c.strokeRect(w * 0.373, h * 0.274, w * 0.174, h * 0.192);
+      ['दाल मखनी', 'तंदूरी रोटी', 'पराठा', 'लस्सी', 'चाय'].forEach((s, i) => text(c, s, w * 0.46, h * (0.305 + i * 0.035), h * 0.024, '#f5eedc', { weight: 500 }));
+      // tandoor
+      const tx = w * 0.86, ty = h * 0.6;
+      c.fillStyle = '#8a4b2e';
+      c.beginPath();
+      c.moveTo(tx - h * 0.07, ty + h * 0.09);
+      c.quadraticCurveTo(tx - h * 0.09, ty, tx - h * 0.05, ty - h * 0.03);
+      c.lineTo(tx + h * 0.05, ty - h * 0.03);
+      c.quadraticCurveTo(tx + h * 0.09, ty, tx + h * 0.07, ty + h * 0.09);
+      c.closePath();
+      c.fill();
+      c.fillStyle = '#3a1b0e';
+      c.beginPath();
+      c.ellipse(tx, ty - h * 0.03, h * 0.05, h * 0.014, 0, 0, TAU);
+      c.fill();
+      // steel table with plates
+      c.fillStyle = '#5b6066';
+      c.fillRect(w * 0.6, h * 0.57, w * 0.14, h * 0.012);
+      c.fillRect(w * 0.605, h * 0.58, w * 0.006, h * 0.06);
+      c.fillRect(w * 0.73, h * 0.58, w * 0.006, h * 0.06);
+      for (let i = 0; i < 6; i++) {
+        c.fillStyle = 'rgba(220,225,230,0.8)';
+        c.beginPath();
+        c.ellipse(w * 0.64, h * (0.565 - i * 0.004), w * 0.02, h * 0.006, 0, 0, TAU);
+        c.fill();
+      }
+      // the truck, painted the way trucks are
+      const T0 = w * -0.02, T1 = w * 0.33, tt = h * 0.26, tb = h * 0.56;
+      c.fillStyle = '#d6862a';
+      c.fillRect(T0, tt, T1 - T0, tb - tt);
+      const band = ['#c62828', '#2e7d32', '#1565c0', '#f9a825'];
+      for (let i = 0; i < 4; i++) {
+        c.fillStyle = band[i];
+        c.fillRect(T0, tt + (tb - tt) * (0.08 + i * 0.06), T1 - T0, (tb - tt) * 0.035);
+      }
+      for (let x = T0; x < T1; x += w * 0.018) {
+        c.fillStyle = band[Math.floor(x / 10) % 4];
+        c.beginPath();
+        c.moveTo(x, tb - h * 0.03);
+        c.lineTo(x + w * 0.009, tb - h * 0.05);
+        c.lineTo(x + w * 0.018, tb - h * 0.03);
+        c.fill();
+      }
+      text(c, 'HORN OK PLEASE', (T0 + T1) / 2 + w * 0.01, tt + (tb - tt) * 0.52, Math.min(h * 0.04, (T1 - T0) * 0.085), '#7a1010', { font: SANS, weight: 700 });
+      text(c, 'बुरी नज़र वाले तेरा मुँह काला', (T0 + T1) / 2 + w * 0.01, tt + (tb - tt) * 0.7, Math.min(h * 0.026, (T1 - T0) * 0.06), '#1a1a1a', { weight: 700 });
+      c.fillStyle = '#141414';
+      for (const x of [0.06, 0.25]) {
+        c.beginPath();
+        c.arc(w * x, tb + h * 0.01, h * 0.04, 0, TAU);
+        c.fill();
+      }
+      // tin roof over everything
+      c.fillStyle = '#3a454d';
+      c.beginPath();
+      c.moveTo(-10, h * 0.1);
+      c.lineTo(w + 10, h * 0.13);
+      c.lineTo(w + 10, h * 0.2);
+      c.lineTo(-10, h * 0.17);
+      c.closePath();
+      c.fill();
+      c.strokeStyle = 'rgba(0,0,0,0.35)';
+      c.lineWidth = 1;
+      for (let x = 0; x < w; x += w * 0.012) {
+        c.beginPath();
+        c.moveTo(x, h * (0.1 + (x / w) * 0.03));
+        c.lineTo(x, h * (0.17 + (x / w) * 0.03));
+        c.stroke();
+      }
+      c.fillStyle = '#5a3b22';
+      for (const x of [0.02, 0.97]) c.fillRect(w * x, h * 0.15, w * 0.012, h * 0.5);
+      // the sign
+      c.fillStyle = '#f2c230';
+      c.fillRect(w * 0.3, h * 0.015, w * 0.4, h * 0.085);
+      c.strokeStyle = '#a3261d';
+      c.lineWidth = 3;
+      c.strokeRect(w * 0.305, h * 0.02, w * 0.39, h * 0.075);
+      text(c, 'पाजी दा ढाबा', w * 0.5, h * 0.06, h * 0.05, '#b3261e', { weight: 700 });
+      // charpais
+      charpai(c, w * 0.08, h * 0.735, w * 0.22, h * 0.03, 0.9);
+      charpai(c, w * 0.6, h * 0.725, w * 0.22, h * 0.03, 0.9);
+      // a steel jug and glasses
+      c.fillStyle = '#9aa1a8';
+      c.fillRect(w * 0.27, h * 0.705, h * 0.025, h * 0.03);
+      c.fillRect(w * 0.285, h * 0.715, h * 0.015, h * 0.02);
+    },
+    animate(c, w, h, t, level, st) {
+      // fairy lights along the roof edge, chasing
+      const pts = wire({ x: -5, y: h * 0.18 }, { x: w + 5, y: h * 0.21 }, h * 0.025, 30);
+      c.strokeStyle = 'rgba(10,10,10,0.6)';
+      c.lineWidth = 1;
+      strokePts(c, pts);
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      const cols = [[255, 70, 70], [80, 255, 120], [80, 150, 255], [255, 220, 80], [255, 90, 220]];
+      pts.forEach((p, i) => {
+        const on = (Math.floor(t * 4) + i) % 3 !== 0;
+        if (!on) return;
+        glow(c, p.x, p.y + 3, h * (0.018 + level * 0.02), cols[i % cols.length], 0.8);
+      });
+      // sign bulbs chasing round the board
+      for (let i = 0; i < 22; i++) {
+        const k = i / 22;
+        const x = w * (0.3 + 0.4 * k);
+        if ((Math.floor(t * 6) + i) % 2) glow(c, x, h * 0.015, h * 0.012, [255, 240, 200], 0.9);
+        if ((Math.floor(t * 6) + i + 1) % 2) glow(c, x, h * 0.1, h * 0.012, [255, 240, 200], 0.9);
+      }
+      // tube lights under the roof
+      for (const x of [0.45, 0.72]) {
+        glow(c, w * x, h * 0.22, h * 0.25, [215, 255, 230], 0.16);
+        c.fillStyle = 'rgba(235,255,245,0.9)';
+        c.fillRect(w * x - w * 0.04, h * 0.215, w * 0.08, h * 0.008);
+      }
+      // tandoor glow and sparks
+      const tx = w * 0.86, ty = h * 0.57;
+      const f = 0.8 + 0.2 * Math.sin(t * 11) * Math.sin(t * 4.3);
+      glow(c, tx, ty, h * (0.18 + level * 0.1), [255, 110, 40], 0.45 * f + level * 0.2);
+      st.sparks ??= [];
+      if (Math.random() < 0.25 + level) st.sparks.push({ x: tx + (Math.random() - 0.5) * h * 0.06, y: ty, vx: (Math.random() - 0.5) * 20, vy: -40 - Math.random() * 80, life: 1 });
+      for (const s of st.sparks) {
+        s.x += s.vx * 0.016;
+        s.y += s.vy * 0.016;
+        s.life -= 0.02;
+        c.fillStyle = rgba([255, 170, 80], Math.max(0, s.life));
+        c.fillRect(s.x, s.y, 2, 2);
+      }
+      st.sparks = st.sparks.filter((s) => s.life > 0).slice(-80);
+      // headlights on the highway
+      for (let i = 0; i < 3; i++) {
+        const k = ((t * (0.05 + i * 0.03) + i * 0.37) % 1);
+        const x = w * (i % 2 ? 1 - k : k);
+        glow(c, x, h * 0.575, h * 0.04, [255, 245, 220], 0.7);
+      }
+      c.restore();
+      // smoke from the tandoor
+      st.smoke ??= Array.from({ length: 9 }, (_, i) => ({ p: i / 9 }));
+      for (const s of st.smoke) {
+        const k = (s.p + t * 0.06) % 1;
+        const x = tx + Math.sin(k * 6 + s.p * 10) * h * 0.04 + k * h * 0.05;
+        const y = ty - k * h * 0.35;
+        c.fillStyle = `rgba(200,190,180,${0.08 * (1 - k)})`;
+        c.beginPath();
+        c.arc(x, y, h * (0.02 + k * 0.06), 0, TAU);
+        c.fill();
       }
     },
   },
