@@ -99,8 +99,8 @@ export class Renderer {
     if (scene.video && scene.videoRect) {
       const r = scene.videoRect;
       ctx.save();
-      ctx.globalAlpha = bp ? 0.33 : 0.62;
-      if ('filter' in ctx) ctx.filter = 'grayscale(1) contrast(1.18) brightness(0.62)';
+      ctx.globalAlpha = bp ? 0.4 : 0.92;
+      if ('filter' in ctx) ctx.filter = bp ? 'grayscale(1) contrast(1.2) brightness(0.7)' : 'grayscale(1) contrast(1.12) brightness(0.98)';
       // mirror so it behaves like a mirror
       ctx.translate(r.x + r.w, r.y);
       ctx.scale(-1, 1);
@@ -112,7 +112,8 @@ export class Renderer {
       ctx.globalCompositeOperation = 'multiply';
       const g = ctx.createLinearGradient(0, 0, w, h);
       if (bp) { g.addColorStop(0, '#1b4f8a'); g.addColorStop(1, '#0b2d57'); } else {
-        g.addColorStop(0, '#3a2a7a'); g.addColorStop(0.55, '#1d3f73'); g.addColorStop(1, '#0f5a63');
+        // light enough that you can see yourself (it is your video, after all)
+        g.addColorStop(0, '#8a76d6'); g.addColorStop(0.55, '#5577b8'); g.addColorStop(1, '#3f9aa6');
       }
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
