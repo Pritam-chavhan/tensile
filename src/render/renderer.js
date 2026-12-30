@@ -80,6 +80,7 @@ export class Renderer {
     if (scene.trash) this.drawTrash(scene.trash);
     this.drawScope(scene);
     if (scene.guitar) this.drawChord(scene);
+    if (scene.framing) this.drawFraming(scene.framing);
     this.drawGrain();
     ctx.restore();
     // age trails
@@ -614,6 +615,23 @@ export class Renderer {
     ctx.fillStyle = 'rgba(255,255,255,0.55)';
     ctx.fillText('chord hand: 1 G · 2 C · 3 D · 4 Em · 5 Am · fist mutes', x, y + 128);
     void w;
+    ctx.restore();
+  }
+
+  /** Dim everything outside the 9:16 frame so you know what the clip will show. */
+  drawFraming(f) {
+    const { ctx, w, h } = this;
+    ctx.save();
+    ctx.fillStyle = 'rgba(3,4,8,0.62)';
+    ctx.fillRect(0, 0, f.x, h);
+    ctx.fillRect(f.x + f.w, 0, w - f.x - f.w, h);
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.setLineDash([6, 6]);
+    ctx.strokeRect(f.x + 0.5, f.y + 0.5, f.w - 1, f.h - 1);
+    ctx.setLineDash([]);
+    ctx.font = `500 11px ${MONO}`;
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.fillText('9:16 · LinkedIn · Reels', f.x + 12, f.y + f.h - 14);
     ctx.restore();
   }
 
